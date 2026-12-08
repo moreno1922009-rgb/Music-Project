@@ -1,6 +1,10 @@
 package com.mochyy.mochymusic.ui.oceans
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -24,10 +28,10 @@ import com.mochyy.mochymusic.ui.screens.settings.PlaybackSettingsRoute
 import com.mochyy.mochymusic.ui.screens.settings.importsync.ImportSyncRoute
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
-import androidx.compose.ui.res.stringResource
 
 internal const val OceansAppearanceRoute = "oceans_appearance"
 internal const val OceansAboutRoute = "oceans_about"
+internal const val OceansPersonalizationRoute = "oceans_personalization"
 
 @Composable
 internal fun OceansSettings(nav: NavController) {
@@ -38,11 +42,20 @@ internal fun OceansSettings(nav: NavController) {
             Text("Ajustes", style = MaterialTheme.typography.headlineLarge)
         }
     }) {
-        item { OceanRow("Modo invitado", "Tu biblioteca local está disponible sin una cuenta de Oceans.", icon = R.drawable.person) }
-        item { OceansSettingsLink(R.drawable.palette, "Apariencia", "Fondo, desenfoque, letras y movimiento") { nav.navigate(OceansAppearanceRoute) } }
+        item { OceanSection("Cuenta y diseño") }
+        if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
+            item { OceansSettingsLink(R.drawable.person, "Cuenta Oceans", "Registro, inicio de sesión y Pase Oceans") {
+                nav.navigate(OceansAccountRoute)
+            } }
+        }
+        item { OceansSettingsLink(R.drawable.palette, "Personalización avanzada", "Paletas, fondo, letras y movimiento") {
+            nav.navigate(OceansPersonalizationRoute)
+        } }
+        item { OceanSection("Sonido") }
         item { OceansSettingsLink(R.drawable.equalizer, "Audio Lab", "Ecualización, efectos y transiciones") { nav.navigate("audio_lab") } }
         item { OceansSettingsLink(R.drawable.play, "Reproducción", "Calidad, continuidad y controles") { nav.navigate(PlaybackSettingsRoute) } }
         item { OceansSettingsLink(R.drawable.speaker_apple, "Dispositivos y USB", "Salida de audio y Audio Pass") { nav.navigate("audio_pass") } }
+        item { OceanSection("Biblioteca y aplicación") }
         item { OceansSettingsLink(R.drawable.sync, "Importar y sincronizar", "Trae y actualiza tus listas") { nav.navigate(ImportSyncRoute) } }
         item { OceansSettingsLink(R.drawable.storage, "Almacenamiento", "Caché, descargas y archivos") {
             nav.navigate(com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute)
@@ -55,6 +68,32 @@ internal fun OceansSettings(nav: NavController) {
 private fun OceansSettingsLink(icon: Int, title: String, description: String, open: () -> Unit) {
     OceanRow(title, description, onClick = open, icon = icon) {
         Icon(painterResource(R.drawable.ic_chevron_right), null, tint = OceanCyan, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+internal fun OceansPersonalization(nav: NavController) {
+    val (palette, select) = rememberEnumPreference(OceansPaletteKey, OceansPalette.Azul)
+    val phase by animateFloatAsState(palette.ordinal.toFloat(), tween(oceansNavigationMillis()), label = "palette-preview")
+    OceanPage("Personalización avanzada", back = { nav.navigateUp() }) {
+        item {
+            OceanWave(Modifier.fillMaxWidth().height(70.dp), amplitude = 0.22f) { phase * 1.4f }
+            OceanSection("Paleta de Oceans")
+        }
+        items(OceansPalette.entries.size) { index ->
+            val choice = OceansPalette.entries[index]
+            OceanRow(choice.title, onClick = { select(choice) }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(choice.background, choice.panel, choice.accent).forEach { color ->
+                        Box(Modifier.size(17.dp).background(color, CircleShape))
+                    }
+                }
+                RadioButton(selected = choice == palette, onClick = { select(choice) })
+            }
+        }
+        item { OceansSettingsLink(R.drawable.settings, "Fondo, letras y movimiento", "Desenfoque, reproducción y accesibilidad") {
+            nav.navigate(OceansAppearanceRoute)
+        } }
     }
 }
 
@@ -111,18 +150,17 @@ internal fun OceansAppearance(nav: NavController) {
 @Composable
 internal fun OceansAbout(nav: NavController) {
     val links = LocalUriHandler.current
-    val credit = stringResource(com.mochyy.mochymusic.R.string.oceans_credit)
     OceanPage("Acerca de Oceans", "Versión ${BuildConfig.VERSION_NAME}", back = { nav.navigateUp() }) {
         item {
             OceanRow("Oceans", "Reproductor de música para Android", showArtwork = true)
             OceanWave(Modifier.fillMaxWidth().height(80.dp))
         }
+        item { OceanRow("Creadores de Oceans", "Daner y Lucas", icon = R.drawable.person) }
         item { OceanRow("Código de Oceans", "GitHub", onClick = { links.openUri("https://github.com/moreno1922009-rgb/Music-Project") }) }
-        item { OceanRow("Mochy Music y sus autores", credit, onClick = { links.openUri("https://github.com/realidkroo/Mochy-Music") }) }
         item { OceanRow("Licencia GPL-3.0", "Avisos originales y licencia del código", onClick = {
             links.openUri("https://github.com/moreno1922009-rgb/Music-Project/blob/oceans/v0.2.0-tablet/LICENSE")
         }) }
-        item { OceanRow("Avisos y recursos de Oceans", "Atribución del código y de Pulso azul", onClick = {
+        item { OceanRow("Licencias y avisos", "Autores del código y de los recursos", onClick = {
             links.openUri("https://github.com/moreno1922009-rgb/Music-Project/blob/oceans/v0.2.0-tablet/NOTICE")
         }) }
     }

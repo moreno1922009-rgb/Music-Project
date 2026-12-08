@@ -27,10 +27,6 @@ import com.mochyy.mochymusic.LocalPlayerAwareWindowInsets
 import com.mochyy.mochymusic.R
 import kotlin.math.sin
 
-internal val OceanNavy = Color(0xFF040E22)
-internal val OceanPanel = Color(0xFF0B2343)
-internal val OceanCyan = Color(0xFF05E0F2)
-
 @Composable
 internal fun OceanPage(
     title: String,
@@ -42,7 +38,7 @@ internal fun OceanPage(
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF102E50), OceanNavy, OceanNavy)),
+            Brush.verticalGradient(listOf(OceanPanel, OceanNavy, OceanNavy)),
         ).imePadding(),
         contentPadding = PaddingValues(
             start = 20.dp, end = 20.dp,
@@ -78,7 +74,7 @@ internal fun OceanRow(
 ) {
     val shape = RoundedCornerShape(16.dp)
     Row(
-        modifier = Modifier.fillMaxWidth().clip(shape).background(OceanPanel).border(1.dp, Color(0xFF1B3957), shape)
+        modifier = Modifier.fillMaxWidth().clip(shape).background(OceanPanel).border(1.dp, OceanCyan.copy(alpha = 0.18f), shape)
             .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
             .heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -113,18 +109,20 @@ internal fun OceanCover(art: Any?, modifier: Modifier) {
 }
 
 @Composable
-internal fun OceanWave(modifier: Modifier, amplitude: Float = 0.16f) {
+internal fun OceanWave(modifier: Modifier, amplitude: Float = 0.16f, phase: () -> Float = { 0f }) {
+    val accent = OceanCyan
     Canvas(modifier) {
+        val offset = phase()
         repeat(3) { index ->
             val path = Path()
             for (step in 0..80) {
                 val fraction = step / 80f
                 val x = fraction * size.width
                 val y = size.height * (0.35f + index * 0.14f +
-                    amplitude * sin(fraction * 10f + index * 0.7f))
+                    amplitude * sin(fraction * 10f + index * 0.7f + offset))
                 if (step == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
-            drawPath(path, OceanCyan.copy(alpha = 0.6f - index * 0.15f), style = Stroke(2.dp.toPx()))
+            drawPath(path, accent.copy(alpha = 0.6f - index * 0.15f), style = Stroke(2.dp.toPx()))
         }
     }
 }

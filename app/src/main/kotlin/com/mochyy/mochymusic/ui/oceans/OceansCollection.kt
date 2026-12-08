@@ -1,7 +1,14 @@
 package com.mochyy.mochymusic.ui.oceans
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import com.mochyy.mochymusic.account.OceansSupabase
+import com.mochyy.mochymusic.utils.dataStore
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,24 +23,72 @@ import com.mochyy.mochymusic.ui.menu.SongMenu
 import com.mochyy.mochymusic.db.entities.PlaylistEntity
 import com.mochyy.mochymusic.db.entities.Song
 import com.mochyy.mochymusic.extensions.toMediaItem
+import com.mochyy.mochymusic.models.toMediaMetadata
+import com.mochyy.mochymusic.playback.queues.YouTubeQueue
+import com.mochyy.mochymusic.ui.menu.YouTubeSongMenu
+import com.mochyy.mochymusic.viewmodels.HomeViewModel
+import com.music.innertube.models.SongItem
 import com.mochyy.mochymusic.playback.PlayerConnection
 import com.mochyy.mochymusic.playback.queues.ListQueue
 import com.mochyy.mochymusic.ui.component.navigateToTab
 import com.mochyy.mochymusic.ui.screens.Screens
 import com.mochyy.mochymusic.ui.screens.settings.importsync.ImportSyncRoute
 
+private val OceansWelcomeSeenKey = booleanPreferencesKey("oceans_welcome_seen")
+
 @Composable
-internal fun OceansHome(nav: NavController) {
+internal fun OceansHome(nav: NavController, model: HomeViewModel = hiltViewModel()) {
+    val preferences = LocalContext.current.applicationContext.dataStore
+    LaunchedEffect(nav, preferences) {
+        if (OceansSupabase.configured && preferences.data.first()[OceansWelcomeSeenKey] != true &&
+            nav.currentDestination?.route == Screens.Home.route) {
+            preferences.edit { it[OceansWelcomeSeenKey] = true }
+            if (nav.currentDestination?.route == Screens.Home.route) {
+                nav.navigate(OceansWelcomeRoute) { launchSingleTop = true }
+            }
+        }
+    }
     val db = LocalDatabase.current
     val player = LocalPlayerConnection.current
     val recent by remember(db) { db.recentlyPlayedSongs(12) }.collectAsState(initial = null)
     val saved by remember(db) { db.likedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
+    val discovery by model.dailyDiscover.collectAsState()
+    val feed by model.homePage.collectAsState()
+    val loading by model.isLoading.collectAsState()
+    val refreshing by model.isRefreshing.collectAsState()
+    val menu = LocalMenuState.current
+    val recommendations = remember(discovery, feed, recent) {
+        val heard = recent.orEmpty().mapTo(mutableSetOf()) { it.song.id }
+        (discovery.orEmpty().map { it.recommendation }.asSequence() +
+            feed?.sections.orEmpty().asSequence().flatMap { it.items.asSequence() })
+            .filterIsInstance<SongItem>().distinctBy { it.id }.filterNot { it.id in heard }.take(8).toList()
+    }
     OceanPage("Inicio", if (recent.isNullOrEmpty()) "Tu música empieza aquí" else null) {
         item {
             OceanWave(Modifier.fillMaxWidth().height(78.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = { nav.navigateToTab(Screens.Search.route) }) { Text("Buscar música") }
                 OutlinedButton(onClick = { nav.navigateToTab(Screens.Library.route) }) { Text("Biblioteca") }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                OceanSection("Para ti")
+                TextButton(onClick = model::refresh, enabled = !loading && !refreshing) { Text("Actualizar") }
+            }
+        }
+        if (recommendations.isEmpty()) item {
+            if (loading || refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else OceanRow("Sin recomendaciones por ahora", "Actualiza el feed o busca música para empezar.")
+        }
+        itemsIndexed(recommendations, key = { _, song -> "discover-" + song.id }) { _, song ->
+            OceanRow(song.title, song.artists.joinToString { it.name }, song.thumbnail, true,
+                onClick = if (player != null) ({ player.playQueue(YouTubeQueue.radio(song.toMediaMetadata())) }) else null) {
+                if (player != null) OceanTrackActions(
+                    onNext = { player.playNext(song.toMediaItem()) },
+                    onQueue = { player.addToQueue(song.toMediaItem()) },
+                    onMore = { menu.show { YouTubeSongMenu(song, nav, menu::dismiss) } },
+                )
             }
         }
         if (recent == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }

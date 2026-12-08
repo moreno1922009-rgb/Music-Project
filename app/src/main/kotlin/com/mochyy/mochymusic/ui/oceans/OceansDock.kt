@@ -2,6 +2,8 @@ package com.mochyy.mochymusic.ui.oceans
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -31,6 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.LocalGlassState
+import com.mochyy.mochymusic.constants.AnimationSpeedKey
+import com.mochyy.mochymusic.constants.EnableElementBlurAnimatorKey
+import com.mochyy.mochymusic.ui.component.GlassPillBackground
 import com.mochyy.mochymusic.playback.PlayerConnection
 import com.mochyy.mochymusic.ui.player.models.TrackInfo
 import com.mochyy.mochymusic.ui.player.models.TransportState
@@ -62,12 +69,9 @@ internal fun OceansDock(
     if (wide && !showPlayback) return
     val (showPrevious) = rememberPreference(OceansDockPreviousKey, false)
     val frame = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-    Column(
-        modifier.fillMaxWidth().clip(frame)
-            .background(Brush.verticalGradient(listOf(Color(0xFF123454), OceanNavy)))
-            .border(1.dp, Color(0xFF24506F), frame)
-            .navigationBarsPadding(),
-    ) {
+    Box(modifier.fillMaxWidth().clip(frame)) {
+        OceansNavigationGlass(Modifier.matchParentSize())
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         if (showPlayback && player != null) {
             val track by player.uiState.trackInfo.collectAsState()
             val transport by player.uiState.transportState.collectAsState()
@@ -107,10 +111,25 @@ internal fun OceansDock(
                 )
             }
         }
-        if (!wide) {
-            HorizontalDivider(color = Color(0xFF1B3957))
-            Row(Modifier.fillMaxWidth().height(55.dp)) {
-                screens.forEach { screen -> DockTab(screen, selectedRoute == screen.route, { onSelect(screen) }, Modifier.weight(1f)) }
+            if (!wide && screens.isNotEmpty()) {
+                HorizontalDivider(color = Color.White.copy(alpha = 0.13f))
+                val millis = oceansNavigationMillis()
+                BoxWithConstraints(Modifier.fillMaxWidth().height(55.dp)) {
+                    val span = maxWidth / screens.size
+                    val chosen = screens.indexOfFirst { it.route == selectedRoute }
+                    val indicator by animateDpAsState(span * chosen.coerceAtLeast(0), tween(millis), label = "oceans-tab-offset")
+                    if (chosen >= 0) {
+                        val shape = RoundedCornerShape(19.dp)
+                        Box(Modifier.offset(x = indicator).width(span).fillMaxHeight().padding(5.dp)
+                            .background(Brush.verticalGradient(listOf(OceanCyan.copy(alpha = 0.29f), Color.White.copy(alpha = 0.07f))), shape)
+                            .border(1.dp, OceanCyan.copy(alpha = 0.45f), shape))
+                    }
+                    Row(Modifier.fillMaxSize()) {
+                        screens.forEach { screen ->
+                            DockTab(screen, selectedRoute == screen.route, { onSelect(screen) }, Modifier.weight(1f), millis)
+                        }
+                    }
+                }
             }
         }
     }
@@ -161,25 +180,48 @@ internal fun DockButton(icon: Int, label: String, onClick: () -> Unit, enabled: 
 }
 
 @Composable
-private fun DockTab(screen: Screens, active: Boolean, onSelect: () -> Unit, modifier: Modifier) {
+private fun DockTab(screen: Screens, active: Boolean, onSelect: () -> Unit, modifier: Modifier, millis: Int) {
     val (icon, label) = when (screen) {
         Screens.Home -> R.drawable.home_outlined to "Inicio"
         Screens.Search -> R.drawable.search_outline to "Buscar"
         Screens.Library -> R.drawable.queue_music to "Biblioteca"
         Screens.Settings -> R.drawable.settings to "Ajustes"
     }
-    val color by animateColorAsState(if (active) OceanCyan else Color(0xFFA6B9D1), tween(150), label = "dock-tab")
+    val color by animateColorAsState(if (active) OceanCyan else Color(0xFFA6B9D1), tween(millis), label = "dock-tab")
+    val scale by animateFloatAsState(if (active) 1.12f else 1f, tween(millis), label = "dock-icon")
     Column(
         modifier.fillMaxHeight().clickable(onClick = onSelect).semantics { selected = active },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(21.dp))
+        Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(21.dp).graphicsLayer { scaleX = scale; scaleY = scale })
         Text(label, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
+internal fun oceansNavigationMillis(): Int {
+    val (motion) = rememberPreference(EnableElementBlurAnimatorKey, true)
+    val (speed) = rememberPreference(AnimationSpeedKey, 1f)
+    return if (motion) (260 / speed.coerceIn(0.5f, 2f)).toInt() else 0
+}
+
+@Composable
+internal fun OceansNavigationGlass(modifier: Modifier) {
+    val glass = LocalGlassState.current
+    Box(modifier.background(OceanNavy)) {
+        if (glass != null) {
+            GlassPillBackground(glass, blurRadius = { 24f }, tint = OceanNavy.copy(alpha = 0.76f),
+                foundationColor = OceanNavy, modifier = Modifier.matchParentSize())
+        }
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+            OceanCyan.copy(alpha = 0.18f), Color.Transparent, OceanCyan.copy(alpha = 0.06f),
+        ))))
+    }
+}
+
+@Composable
 internal fun OceansWaveProgress(player: PlayerConnection, mediaId: String, modifier: Modifier = Modifier) {
+    val accent = OceanCyan
     val progress by player.progressState.collectAsState()
     var pending by remember(mediaId) { mutableStateOf<Float?>(null) }
     val duration = progress.duration
@@ -196,8 +238,8 @@ internal fun OceansWaveProgress(player: PlayerConnection, mediaId: String, modif
             }
             drawPath(wave, Color(0xFF426B84), style = Stroke(1.5.dp.toPx()))
             val x = margin + width * fraction
-            clipRect(right = x) { drawPath(wave, OceanCyan, style = Stroke(2.dp.toPx())) }
-            if (duration > 0) drawCircle(OceanCyan, radius = 3.5.dp.toPx(), center = Offset(x, y(fraction)))
+            clipRect(right = x) { drawPath(wave, accent, style = Stroke(2.dp.toPx())) }
+            if (duration > 0) drawCircle(accent, radius = 3.5.dp.toPx(), center = Offset(x, y(fraction)))
         }
         Slider(
             value = fraction,

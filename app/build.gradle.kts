@@ -29,11 +29,27 @@ extensions.configure<ApplicationExtension> {
         applicationId = "app.oceans.music.next"
         minSdk = 24
         targetSdk = 37
-        versionCode = 74
-        versionName = "0.3.0"
+        versionCode = 75
+        versionName = "0.4.0-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+
+        val oceansSupabaseUrl = (providers.gradleProperty("OCEANS_SUPABASE_URL").orNull
+            ?: System.getenv("OCEANS_SUPABASE_URL")).orEmpty().trim().trimEnd('/')
+        val oceansSupabaseKey = (providers.gradleProperty("OCEANS_SUPABASE_PUBLISHABLE_KEY").orNull
+            ?: System.getenv("OCEANS_SUPABASE_PUBLISHABLE_KEY")).orEmpty().trim()
+        require(oceansSupabaseUrl.isEmpty() == oceansSupabaseKey.isEmpty()) {
+            "Configure both the Oceans Supabase project URL and publishable key."
+        }
+        require(oceansSupabaseUrl.isEmpty() || Regex("https://[a-z0-9-]+[.]supabase[.]co").matches(oceansSupabaseUrl)) {
+            "Use the HTTPS URL of the development project on supabase.co."
+        }
+        require(oceansSupabaseKey.isEmpty() || Regex("sb_publishable_[A-Za-z0-9_-]+").matches(oceansSupabaseKey)) {
+            "Oceans accepts only a Supabase publishable key."
+        }
+        buildConfigField("String", "OCEANS_SUPABASE_URL", "\"$oceansSupabaseUrl\"")
+        buildConfigField("String", "OCEANS_SUPABASE_PUBLISHABLE_KEY", "\"$oceansSupabaseKey\"")
 
         // LastFM API keys from local.properties locally, GitHub Secrets on CI. never commit them
         val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""

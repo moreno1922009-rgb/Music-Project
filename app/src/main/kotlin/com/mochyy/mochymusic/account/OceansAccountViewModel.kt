@@ -1,0 +1,202 @@
+package com.mochyy.mochymusic.account
+
+import android.app.Application
+import android.util.AtomicFile
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.mochyy.mochymusic.utils.SecretVault
+import com.mochyy.mochymusic.utils.Pkce
+import java.io.File
+import java.io.FileNotFoundException
+import kotlinx.coroutines.*
+
+internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) {
+    enum class Page { SignIn, Register, Confirm, Recover, AwaitRecovery, Reset }
+
+    var page by mutableStateOf(Page.SignIn)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var notice by mutableStateOf<String?>(null)
+        private set
+    var signedIn by mutableStateOf(false)
+        private set
+    var number by mutableStateOf<Long?>(null)
+        private set
+    var restoreFailed by mutableStateOf(false)
+        private set
+
+    private val file = AtomicFile(File(app.noBackupFilesDir, "oceans-auth-session"))
+    private val domain = "oceans_account:${OceansSupabase.project}"
+    private val verifierFile = AtomicFile(File(app.noBackupFilesDir, "oceans-auth-verifier"))
+    private var session: OceansSupabase.Session? = null
+    private var recovery: OceansSupabase.Session? = null
+
+    init {
+        if (OceansSupabase.configured) restore()
+    }
+
+    fun show(next: Page) {
+        if (busy || restoreFailed) return
+        page = next
+        notice = null
+        recovery = null
+    }
+
+    fun submit(email: String, password: String, code: String) = perform {
+        val address = email.trim()
+        when (page) {
+            Page.SignIn -> openSession(OceansSupabase.signIn(address, password))
+            Page.Register -> {
+                OceansSupabase.register(address, password)
+                page = Page.Confirm
+                notice = "Abre el enlace de confirmación de tu correo y luego vuelve a iniciar sesión."
+            }
+            Page.Confirm -> openSession(OceansSupabase.confirm(address, code))
+            Page.Recover -> {
+                val verifier = Pkce.randomCode(48)
+                storeEncrypted(verifierFile, verifier, "$domain:recovery", required = true)
+                OceansSupabase.startRecovery(address, Pkce.challengeOf(verifier))
+                page = Page.AwaitRecovery
+                notice = "Si la cuenta existe, recibirás un enlace. Ábrelo en este dispositivo."
+            }
+            Page.AwaitRecovery -> Unit
+            Page.Reset -> {
+                val verified = requireNotNull(recovery)
+                OceansSupabase.updatePassword(verified.access, password)
+                recovery = null
+                openSession(verified)
+            }
+        }
+    }
+
+    fun receiveRecovery(code: String) = perform {
+        if (signedIn) {
+            notice = "Cierra sesión y vuelve a abrir el enlace de recuperación."
+            return@perform
+        }
+        val verifier = readEncrypted(verifierFile, "$domain:recovery")
+        if (code.isBlank() || verifier == null) {
+            page = Page.Recover
+            notice = "Pide un enlace nuevo desde Oceans y ábrelo en este dispositivo."
+            return@perform
+        }
+        recovery = OceansSupabase.exchangeRecovery(code, verifier)
+        withContext(Dispatchers.IO) { verifierFile.delete() }
+        page = Page.Reset
+    }
+
+    fun resend(email: String) = perform {
+        OceansSupabase.resend(email.trim())
+        notice = "Revisa tu correo para encontrar el enlace nuevo."
+    }
+
+    fun restore() = perform {
+        val token = readEncrypted(file, domain) ?: return@perform
+        restoreFailed = true
+        val restored = try {
+            OceansSupabase.refresh(token)
+        } catch (failure: OceansSupabase.Failure) {
+            if (failure.code !in setOf("refresh_token_not_found", "refresh_token_already_used", "session_not_found")) {
+                throw failure
+            }
+            withContext(Dispatchers.IO) { file.delete() }
+            restoreFailed = false
+            notice = "La sesión venció. Vuelve a iniciar sesión."
+            return@perform
+        }
+        openSession(restored)
+    }
+
+    fun reloadPass() = perform {
+        val current = session ?: return@perform
+        if (current.expiresAt <= System.currentTimeMillis() + 30_000) {
+            openSession(OceansSupabase.refresh(current.refresh))
+        } else number = OceansSupabase.pass(current.access)
+    }
+
+    fun signOut() = perform {
+        val previous = session
+        withContext(Dispatchers.IO) { file.delete() }
+        session = null
+        signedIn = false
+        restoreFailed = false
+        number = null
+        page = Page.SignIn
+        if (previous != null) {
+            try {
+                OceansSupabase.signOut(previous.access)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notice = "Sesión cerrada en este dispositivo. No se pudo confirmar el cierre con Supabase."
+            }
+        }
+    }
+
+    private suspend fun openSession(active: OceansSupabase.Session) {
+        storeEncrypted(file, active.refresh, domain)
+        session = active
+        signedIn = true
+        restoreFailed = false
+        page = Page.SignIn
+        number = OceansSupabase.pass(active.access)
+    }
+
+    private suspend fun readEncrypted(file: AtomicFile, domain: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val sealed = file.readFully().toString(Charsets.UTF_8)
+            if (sealed.startsWith("enc2:")) SecretVault.open(sealed, domain) else null
+        } catch (_: FileNotFoundException) {
+            null
+        }
+    }
+
+    private suspend fun storeEncrypted(file: AtomicFile, value: String, domain: String, required: Boolean = false) {
+        withContext(Dispatchers.IO) {
+            val sealed = SecretVault.seal(value, domain)
+            if (!sealed.startsWith("enc2:")) {
+                check(!required)
+                return@withContext
+            }
+            val output = file.startWrite()
+            try {
+                output.write(sealed.toByteArray(Charsets.UTF_8))
+                file.finishWrite(output)
+            } catch (error: Exception) {
+                file.failWrite(output)
+                throw error
+            }
+        }
+    }
+
+    private fun perform(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        notice = null
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: OceansSupabase.Failure) {
+                notice = when {
+                    failure.code == "email_not_confirmed" -> "Primero confirma tu correo."
+                    failure.code == "invalid_credentials" -> "Revisa el correo y la contraseña."
+                    failure.code == "bad_code_verifier" || failure.code == "flow_state_not_found" ||
+                        failure.code == "flow_state_expired" -> "Pide un enlace de recuperación nuevo desde Oceans."
+                    failure.code == "otp_expired" -> "El código venció o no es válido. Pide uno nuevo."
+                    failure.code == "weak_password" -> "Elige una contraseña más segura."
+                    failure.status == 429 -> "Espera un momento antes de volver a intentar."
+                    signedIn -> "No se pudo cargar el Pase Oceans. Puedes reintentar."
+                    else -> "Supabase no pudo completar la solicitud. Inténtalo otra vez."
+                }
+            } catch (_: Exception) {
+                notice = "No se pudo completar la conexión. Inténtalo otra vez."
+            } finally {
+                busy = false
+            }
+        }
+    }
+}

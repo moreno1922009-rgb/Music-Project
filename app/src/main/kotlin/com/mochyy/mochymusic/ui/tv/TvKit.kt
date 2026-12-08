@@ -55,8 +55,8 @@ import kotlin.math.roundToInt
 // the concept's colours: black ground, near-black cards, greys for anything that isn't the point
 internal object TvColors {
     val Ground = Color.Black
-    val Card = Color(0xFF1B1B1B)
-    val CardRaised = Color(0xFF262626)
+    val Card = Color(0xFF0B2343)
+    val CardRaised = Color(0xFF183756)
     val Pill = Color(0xFF151515)
     val PillEdge = Color(0xFF2A2A2A)
     val Placeholder = Color(0xFF6E6E6E)

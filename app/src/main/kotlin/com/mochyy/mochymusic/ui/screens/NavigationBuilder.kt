@@ -387,7 +387,13 @@ fun NavGraphBuilder.navigationBuilder(
 
     composable(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) { OceansSettings(navController) }
     composable(OceansAppearanceRoute) { OceansAppearance(navController) }
+    composable(OceansPersonalizationRoute) { OceansPersonalization(navController) }
     composable(OceansAboutRoute) { OceansAbout(navController) }
+    composable(OceansWelcomeRoute) { OceansAccount(navController, firstLaunch = true) }
+    composable(OceansAccountRoute) {
+        val host = activity as? com.mochyy.mochymusic.MainActivity
+        OceansAccount(navController, host?.oceansRecoveryCode) { host?.clearOceansRecoveryCode() }
+    }
 
     // app behaviour kept general's route, so old links and search results still land on it
     composable("general_settings") {

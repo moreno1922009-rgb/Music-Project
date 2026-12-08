@@ -39,6 +39,7 @@ const val ForceDarkTheme = true
 fun MochyTheme(
     darkTheme: Boolean = ForceDarkTheme,
     pureBlack: Boolean = false,
+    darkPalette: ColorScheme? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -48,7 +49,7 @@ fun MochyTheme(
     val baseColorScheme = run {
 
         if (darkTheme) {
-            darkColorScheme(
+            darkPalette ?: darkColorScheme(
                 primary = Color(0xFF05E0F2),
                 onPrimary = Color.Black,
                 primaryContainer = Color(0xFF124171),

@@ -210,7 +210,7 @@ import com.mochyy.mochymusic.ui.utils.appBarScrollBehavior
 import com.mochyy.mochymusic.ui.utils.resetHeightOffset
 import com.mochyy.mochymusic.ui.utils.handOffToLaunchIntro
 import com.mochyy.mochymusic.ui.launch.LaunchGate
-import com.mochyy.mochymusic.ui.launch.LaunchIntroOverlay
+import com.mochyy.mochymusic.ui.oceans.OceansLaunchOverlay
 import com.mochyy.mochymusic.ui.launch.LaunchIntroState
 import com.mochyy.mochymusic.ui.launch.LocalLaunchIntro
 import com.mochyy.mochymusic.ui.launch.launchRise
@@ -241,25 +241,6 @@ private const val BackgroundZoomOnExpand = true
 @Suppress("DEPRECATION", "ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
 
 private const val SETUP_MARKER_FILE = "setup_wizard_completed"
-
-private fun hasOnboardedOnThisInstall(context: android.content.Context): Boolean {
-    if (runCatching { java.io.File(context.noBackupFilesDir, SETUP_MARKER_FILE).exists() }.getOrDefault(false)) {
-        return true
-    }
-
-    if (isUpgradedInstall(context)) {
-        markOnboardedOnThisInstall(context)
-        return true
-    }
-    return false
-}
-
-/** True when this package has been updated in place at least once, i.e. it is not a fresh install. */
-private fun isUpgradedInstall(context: android.content.Context): Boolean =
-    runCatching {
-        val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        info.lastUpdateTime > info.firstInstallTime
-    }.getOrDefault(false)
 
 // also called by the import once it has swapped the old library in, so onboarding doesn't show again
 internal fun markOnboardedOnThisInstall(context: android.content.Context) {
@@ -295,6 +276,11 @@ class MainActivity : ComponentActivity() {
     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
 
     /** Bumped when launched from an update notification; the composition opens the version sheet. */
+    internal var oceansRecoveryCode by mutableStateOf<String?>(null)
+        private set
+
+    internal fun clearOceansRecoveryCode() { oceansRecoveryCode = null }
+
     private var openUpdateRequests by mutableStateOf(0)
 
     // the device link's notification asks for its sheet through this
@@ -631,9 +617,14 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val (oceansPalette) = com.mochyy.mochymusic.utils.rememberEnumPreference(
+            com.mochyy.mochymusic.ui.oceans.OceansPaletteKey,
+            com.mochyy.mochymusic.ui.oceans.OceansPalette.Azul,
+        )
         MochyTheme(
             darkTheme = useDarkTheme,
             pureBlack = pureBlack,
+            darkPalette = oceansPalette.colors,
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -888,13 +879,10 @@ class MainActivity : ComponentActivity() {
 
                 // Fresh installs start as guests. The explicit reset in Experimental can still open setup.
                 val setupCompleted by rememberPreference(com.mochyy.mochymusic.constants.SetupCompletedKey, true)
-                // Seeded once per process: a restored backup can say setup is done on an
-                // install that has never actually shown the wizard. Kept as state because
-                // finishing the wizard writes the marker and must dismiss it right away.
-                var onboardedHere by remember { mutableStateOf(hasOnboardedOnThisInstall(context)) }
 
 
                 CompositionLocalProvider(
+                    com.mochyy.mochymusic.ui.oceans.LocalOceansPalette provides oceansPalette,
                     LocalDatabase provides database,
                     LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
                     com.mochyy.mochymusic.ui.component.LocalPlayerBottomSheetState provides playerBottomSheetState,
@@ -931,14 +919,10 @@ class MainActivity : ComponentActivity() {
                             navController.navigate("developer_space?person=$personIndex")
                         },
                     )
-                    com.mochyy.mochymusic.ui.screens.donate.DonatePromptScheduler(
-                        enabled = setupCompleted && onboardedHere,
-                    )
                         SetupWizardContainer(
                             isVisible = !setupCompleted,
                             onSetupCompleted = { username, uri ->
                                 markOnboardedOnThisInstall(context)
-                                onboardedHere = true
                                 coroutineScope.launch(Dispatchers.IO) {
                                     val savedUriStr = uri?.let { com.mochyy.mochymusic.ui.screens.profile.ProfileStore.copyPhoto(context, it) }.orEmpty()
 
@@ -1257,8 +1241,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    LaunchIntroOverlay(
-                        state = launchIntro,
+                    OceansLaunchOverlay(
+                        enabled = introRequested && !isTelevision(),
                         essentialsReady = playerConnection != null && themeSettled,
                     )
 
@@ -1441,6 +1425,13 @@ class MainActivity : ComponentActivity() {
         val uri = intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri() ?: return
         intent.data = null
         intent.removeExtra(Intent.EXTRA_TEXT)
+        if (uri.scheme == BuildConfig.APPLICATION_ID && uri.host == "auth" && uri.path == "/recovery") {
+            if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
+                oceansRecoveryCode = uri.getQueryParameter("code")?.takeIf { it.length in 1..512 } ?: ""
+                navController.navigate(com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) { launchSingleTop = true }
+            }
+            return
+        }
         val coroutineScope = lifecycle.coroutineScope
 
         fun safeRouteId(raw: String?): String? =

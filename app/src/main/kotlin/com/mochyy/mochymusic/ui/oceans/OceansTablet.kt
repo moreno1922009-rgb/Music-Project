@@ -2,6 +2,10 @@ package com.mochyy.mochymusic.ui.oceans
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,12 +54,10 @@ internal fun OceansRail(
     onAudioLab: () -> Unit,
     onSelect: (Screens) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.width(148.dp).fillMaxHeight()
-            .background(Brush.verticalGradient(listOf(OceanNavy, OceanPanel, OceanNavy)))
-            .padding(horizontal = 10.dp, vertical = 30.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    Box(Modifier.width(148.dp).fillMaxHeight()) {
+        OceansNavigationGlass(Modifier.matchParentSize())
+        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
             Image(painterResource(R.drawable.oceans_launcher), contentDescription = null, modifier = Modifier.size(40.dp))
             Text(stringResource(R.string.oceans_app_name), style = MaterialTheme.typography.titleLarge)
@@ -74,22 +76,25 @@ internal fun OceansRail(
                 onSelect(screen)
             }
         }
-        OceanWave(Modifier.fillMaxWidth().weight(1f), amplitude = 0.25f)
+            OceanWave(Modifier.fillMaxWidth().weight(1f), amplitude = 0.25f)
+        }
     }
 }
 
 @Composable
 private fun OceansRailLink(label: String, icon: Int, selected: Boolean, onClick: () -> Unit) {
+    val millis = oceansNavigationMillis()
+    val scale by animateFloatAsState(if (selected) 1.14f else 1f, tween(millis), label = "oceans-rail-icon")
     val chipColor by animateColorAsState(
         if (selected) OceanCyan.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
-        tween(150), label = "oceans_navigation",
+        tween(millis), label = "oceans_navigation",
     )
     TextButton(onClick = onClick,
-        modifier = Modifier.fillMaxWidth().background(chipColor, MaterialTheme.shapes.medium),
+        modifier = Modifier.fillMaxWidth().background(chipColor, MaterialTheme.shapes.medium).semantics { this.selected = selected },
         contentPadding = PaddingValues(horizontal = 8.dp),
     ) {
         val tint = if (selected) OceanCyan else MaterialTheme.colorScheme.onSurface
-        Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(18.dp).graphicsLayer { scaleX = scale; scaleY = scale })
         Text(label, color = tint, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
     }
 }

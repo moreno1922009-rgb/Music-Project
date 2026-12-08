@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.flowOf
 internal fun OceansAudioLab(
     nav: NavController, vm: AudioLabViewModel = hiltViewModel(), mixer: MixerViewModel = hiltViewModel(),
 ) {
+    val accent = OceanCyan
     val mixerState by mixer.store.state.collectAsState()
     val eq by vm.eq.collectAsState()
     val reverb by vm.reverb.collectAsState()
@@ -83,11 +84,11 @@ internal fun OceansAudioLab(
             val angle by animateFloatAsState(eightD.rotationSpeedHz, tween(if (motion) 240 else 0), label = "8d-preview")
             Canvas(Modifier.fillMaxWidth().height(76.dp)) {
                 val radius = size.minDimension * 0.37f
-                drawCircle(OceanCyan.copy(alpha = 0.15f), radius)
-                drawCircle(OceanCyan.copy(alpha = 0.6f), radius, style = Stroke(1.dp.toPx()))
-                drawCircle(OceanCyan.copy(alpha = 0.35f), radius * 0.6f, style = Stroke(1.dp.toPx()))
+                drawCircle(accent.copy(alpha = 0.15f), radius)
+                drawCircle(accent.copy(alpha = 0.6f), radius, style = Stroke(1.dp.toPx()))
+                drawCircle(accent.copy(alpha = 0.35f), radius * 0.6f, style = Stroke(1.dp.toPx()))
                 val radians = angle * 12f
-                drawCircle(OceanCyan, 4.dp.toPx(), Offset(center.x + cos(radians) * radius, center.y - sin(radians) * radius))
+                drawCircle(accent, 4.dp.toPx(), Offset(center.x + cos(radians) * radius, center.y - sin(radians) * radius))
             }
             Text("Vista ilustrativa del giro", style = MaterialTheme.typography.labelSmall)
             OceanEffectSlider("Giro · ${"%.2f".format(eightD.rotationSpeedHz)} Hz", eightD.rotationSpeedHz,
@@ -102,12 +103,12 @@ internal fun OceansAudioLab(
             val spread by animateFloatAsState(spatial.amount.coerceIn(0f, 1f), tween(if (motion) 240 else 0), label = "spatial-preview")
             Canvas(Modifier.fillMaxWidth().height(76.dp)) {
                 val radius = size.minDimension * 0.15f
-                drawCircle(OceanCyan.copy(alpha = 0.22f), radius * 1.9f)
+                drawCircle(accent.copy(alpha = 0.22f), radius * 1.9f)
                 repeat(3) { i ->
                     val distance = radius * (1f + spread * 2f + i * 0.75f)
-                    drawCircle(OceanCyan.copy(alpha = 0.57f - i * 0.14f), distance, style = Stroke(1.dp.toPx()))
+                    drawCircle(accent.copy(alpha = 0.57f - i * 0.14f), distance, style = Stroke(1.dp.toPx()))
                 }
-                drawCircle(OceanCyan, radius)
+                drawCircle(accent, radius)
             }
             Text("Procesamiento para auriculares", style = MaterialTheme.typography.labelSmall)
             OceanEffectSlider("Amplitud · ${(spatial.amount * 100).toInt()} %", spatial.amount, spatial.enabled) { amount ->
@@ -282,6 +283,7 @@ internal fun OceansAudioLab(
 
 @Composable
 private fun OceanEqGraph(curve: DoubleArray, points: List<Float>, enabled: Boolean, height: Int) {
+    val accent = OceanCyan
     Row(Modifier.fillMaxWidth().height(height.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.End) {
@@ -291,11 +293,11 @@ private fun OceanEqGraph(curve: DoubleArray, points: List<Float>, enabled: Boole
             fun gainY(db: Double) = size.height * (0.5f - db.coerceIn(-12.0, 12.0).toFloat() / 24f)
             repeat(5) { i ->
                 val y = size.height * i / 4f
-                drawLine(OceanCyan.copy(alpha = if (i == 2) 0.4f else 0.14f), Offset(0f, y), Offset(size.width, y))
+                drawLine(accent.copy(alpha = if (i == 2) 0.4f else 0.14f), Offset(0f, y), Offset(size.width, y))
             }
             points.forEach { fraction ->
                 val x = size.width * fraction
-                drawLine(OceanCyan.copy(alpha = 0.14f), Offset(x, 0f), Offset(x, size.height))
+                drawLine(accent.copy(alpha = 0.14f), Offset(x, 0f), Offset(x, size.height))
             }
             val line = Path()
             val fill = Path()
@@ -313,7 +315,7 @@ private fun OceanEqGraph(curve: DoubleArray, points: List<Float>, enabled: Boole
             fill.lineTo(size.width, size.height)
             fill.lineTo(0f, size.height)
             fill.close()
-            val color = OceanCyan.copy(alpha = if (enabled) 1f else 0.42f)
+            val color = accent.copy(alpha = if (enabled) 1f else 0.42f)
             drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.23f), Color.Transparent)))
             drawPath(line, color.copy(alpha = 0.24f), style = Stroke(6.dp.toPx()))
             drawPath(line, color, style = Stroke(2.dp.toPx()))

@@ -82,7 +82,11 @@ class TvActivity : ComponentActivity() {
         TvProfiles.load(this)
         val skipPicker = TvProfiles.takePickedBeforeRestart(this) && TvProfiles.active() != null
         setContent {
-            MochyTheme(darkTheme = true, pureBlack = true) {
+            val (palette) = com.mochyy.mochymusic.utils.rememberEnumPreference(
+                com.mochyy.mochymusic.ui.oceans.OceansPaletteKey,
+                com.mochyy.mochymusic.ui.oceans.OceansPalette.Azul,
+            )
+            MochyTheme(darkTheme = true, darkPalette = palette.colors) {
                 CompositionLocalProvider(LocalTvLink provides remember { TvLink(phoneSync, pairing) }) {
                     TvRoot(
                         player = playerConnection,
