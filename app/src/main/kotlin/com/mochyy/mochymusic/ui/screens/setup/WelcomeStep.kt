@@ -135,7 +135,7 @@ fun WelcomeStep(isHiding: Boolean, onNext: () -> Unit) {
                 letterSpacing = OnbTitleTracking,
             )
             Text(
-                text = stringResource(R.string.app_name),
+                text = stringResource(R.string.oceans_app_name),
                 color = Color.White,
                 fontSize = (58f * u).sp,
                 lineHeight = (60f * u).sp,

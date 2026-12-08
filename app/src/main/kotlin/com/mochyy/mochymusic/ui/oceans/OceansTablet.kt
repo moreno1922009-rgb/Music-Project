@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -112,5 +115,40 @@ internal fun OceansLyrics(bottomInset: Dp, onExpand: () -> Unit) {
 private fun LyricsPlaceholder() {
     Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
         Text(stringResource(R.string.oceans_lyrics_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun OceansBottomNavigation(
+    screens: List<Screens>,
+    selectedRoute: String,
+    obscured: Boolean,
+    onSelect: (Screens) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().background(OceanPanel).navigationBarsPadding(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        screens.forEach { screen ->
+            val label = when (screen) {
+                Screens.Home -> "Inicio"
+                Screens.Search -> "Buscar"
+                Screens.Library -> "Biblioteca"
+                Screens.Settings -> "Ajustes"
+            }
+            val color by animateColorAsState(
+                if (screen.route == selectedRoute) OceanCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                tween(150), label = "ocean-tab",
+            )
+            TextButton(
+                onClick = { onSelect(screen) },
+                enabled = !obscured,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 2.dp),
+            ) {
+                Text(label, color = color, maxLines = 1)
+            }
+        }
     }
 }

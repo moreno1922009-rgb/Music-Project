@@ -96,14 +96,14 @@ import kotlinx.coroutines.flow.first
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 
 object LabColors {
-    val Card = Color(0xFF1C1C1E)
-    val Stage = Color(0xFF0E0E10)
-    val StageLine = Color(0xFF2E2E32)
-    val Row = Color(0xFF26262A)
-    val RowSelected = Color(0xFF34343A)
-    val Chip = Color(0xFF232327)
+    val Card = Color(0xFF0B2343)
+    val Stage = Color(0xFF06162A)
+    val StageLine = Color(0xFF294D6F)
+    val Row = Color(0xFF102C4B)
+    val RowSelected = Color(0xFF124171)
+    val Chip = Color(0xFF103256)
     val Primary = Color.White
-    val Secondary = Color(0xFF9A9AA0)
+    val Secondary = Color(0xFFA6B9D1)
     val Faint = Color(0xFF5C5C63)
     val Ink = Color(0xFF8A8A92)
 
@@ -687,6 +687,6 @@ private fun LabSelectRow(label: String, picked: Boolean, onClick: () -> Unit) {
 private const val LabSelectUnrollMs = 240
 private val LabSelectRowHeight = 44.dp
 private val LabSelectShape = RoundedCornerShape(16.dp)
-private val LabSelectColor = Color(0xFF141416)
+private val LabSelectColor = Color(0xFF07192E)
 private val LabSelectEdge = Color(0xFF2A2A2F)
 private val LabSelectEdgeOpen = Color(0xFF3C3C42)

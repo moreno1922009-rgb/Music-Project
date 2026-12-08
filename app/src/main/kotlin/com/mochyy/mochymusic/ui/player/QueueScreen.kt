@@ -326,6 +326,12 @@ fun QueueScreen(
                     }
                 },
         ) {
+            if (rows.isEmpty()) item(key = "oceans_empty_queue") {
+                com.mochyy.mochymusic.ui.oceans.OceanRow(
+                    "La cola está vacía",
+                    "Reproduce una canción o añádela desde Buscar o Biblioteca.",
+                )
+            }
             itemsIndexed(
                 items = rows,
                 key = { _, row -> row.key },
@@ -595,7 +601,7 @@ private fun QueueSectionHeader(
                 fontSize = 17.sp,
                 lineHeight = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = Color(0xFF05E0F2),
             )
             if (subtitle != null) {
                 Text(
@@ -660,9 +666,9 @@ private fun QueueSongRow(
             .clip(RowHighlightShape)
             .background(
                 when {
-                    isDragging -> Color.White.copy(alpha = 0.12f)
-                    nowPlaying -> Color.White.copy(alpha = 0.07f)
-                    else -> Color.Transparent
+                    isDragging -> Color(0xFF24517B)
+                    nowPlaying -> Color(0xFF124171)
+                    else -> Color(0xCC0B2343)
                 }
             )
             .clickable(

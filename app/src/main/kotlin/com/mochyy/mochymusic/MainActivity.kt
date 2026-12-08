@@ -74,6 +74,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import com.mochyy.mochymusic.ui.utils.isWideLayout
 import com.mochyy.mochymusic.ui.oceans.OceansRail
+import com.mochyy.mochymusic.ui.oceans.OceansBottomNavigation
 import com.mochyy.mochymusic.ui.oceans.OceansLyrics
 import com.mochyy.mochymusic.ui.oceans.isOceansTablet
 import com.mochyy.mochymusic.link.isTelevision
@@ -667,7 +668,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val defaultOpenTab = remember {
-                    dataStore[DefaultOpenTabKey].toEnum<NavigationTab>(defaultValue = NavigationTab.SEARCH)
+                    dataStore[DefaultOpenTabKey].toEnum<NavigationTab>(defaultValue = NavigationTab.HOME)
                 }
                 val tabOpenedFromShortcut = remember {
                     when (intent?.action) {
@@ -679,7 +680,7 @@ class MainActivity : ComponentActivity() {
 
                 // the intro flies the splash mark into Home's logo, so it plays only when Home is first
                 val launchIntro = remember {
-                    val plays = introRequested && (tabOpenedFromShortcut ?: defaultOpenTab) == NavigationTab.HOME
+                    val plays = false
                     introPlays = plays
                     if (introRequested && !plays) LaunchGate.skip()
                     // an anime icon's splash shows the icon itself, so the intro bounces out of it; every other launch starts from the bare mark
@@ -738,16 +739,9 @@ class MainActivity : ComponentActivity() {
                         currentRoute?.startsWith("search/") == true
                     }
                 }
-                // "module/page" while one of a module's pages is open, so a look's own bar can keep it as a tab
-                val currentModulePage by remember {
-                    derivedStateOf {
-                        navBackStackEntry?.takeIf { it.destination.route == com.mochyy.mochymusic.ui.screens.settings.modules.ModulePageRoutePattern }
-                            ?.arguments?.let { "${it.getString("id")}/${it.getString("page")}" }
-                    }
-                }
                 // a phone on its side or a tablet: the mini player and the tabs share one pill along the bottom
                 val oceansTablet = isOceansTablet()
-                val wideBar = if (isWideLayout() && !oceansTablet) {
+                val wideBar = if (isWideLayout() && !oceansTablet && com.mochyy.mochymusic.ui.utils.isLandscapeWindow()) {
                     com.mochyy.mochymusic.ui.component.rememberWideBar(maxWidth, maxHeight, navigationItems.size)
                 } else null
                 val miniPill = wideBar?.miniFrame ?: com.mochyy.mochymusic.ui.component.PhoneMiniPill
@@ -1164,20 +1158,11 @@ class MainActivity : ComponentActivity() {
                                                 modifier = barMotion.fillMaxWidth(),
                                             )
                                         } else if (!oceansTablet) {
-                                            AppNavigationBar(
-                                                navigationItems = navigationItems,
-                                                currentRoute = currentRoute,
-                                                selectedTabRoute = selectedTabRoute,
-                                                onItemClick = onNavItemClick,
-                                                pureBlack = pureBlack,
-                                                slimNav = slimNav,
-                                                onSearchDoubleTap = onSearchDoubleTap,
-                                                currentPage = currentModulePage,
-                                                onOpenRoute = { route ->
-                                                    if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
-                                                    navController.navigateToTab(route)
-                                                },
-                                                obscured = { playerBottomSheetState.progress > 0.001f },
+                                            OceansBottomNavigation(
+                                                screens = navigationItems,
+                                                selectedRoute = selectedTabRoute,
+                                                obscured = playerBottomSheetState.progress > 0.01f,
+                                                onSelect = { onNavItemClick(it, it.route == selectedTabRoute) },
                                                 modifier = barMotion,
                                             )
                                         }
@@ -1235,9 +1220,6 @@ class MainActivity : ComponentActivity() {
                                         // a module page standing in for one of mochy's opens things the way the page it replaces would
                                         com.mochyy.mochymusic.ui.screens.settings.modules.LocalModuleNavController provides navController,
                                     ) {
-                                    // the settings list stays at the left of a wide screen while its pages open beside it
-                                    val settingsPane = isWideLayout() &&
-                                        com.mochyy.mochymusic.ui.screens.settings.showsSettingsPane(backStack, currentRoute)
                                     // one glass capture for both panes so the bar frosts what's under it (including any app-wide module background)
                                     Box(
                                         Modifier
@@ -1261,24 +1243,6 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             },
-                                        )
-                                    }
-                                    if (settingsPane) {
-                                        com.mochyy.mochymusic.ui.screens.settings.SettingsListPane(
-                                            navController = navController,
-                                            selectedRoute = com.mochyy.mochymusic.ui.screens.settings.settingsPaneSelection(backStack),
-                                        )
-                                    }
-                                    // on its side the search field and its history stay at the left while the categories or results change beside it
-                                    if (!oceansTablet && com.mochyy.mochymusic.ui.utils.isLandscapeLayout() &&
-                                        com.mochyy.mochymusic.ui.screens.search.showsSearchPane(currentRoute)
-                                    ) {
-                                        com.mochyy.mochymusic.ui.screens.search.SearchSidePane(
-                                            navController = navController,
-                                            currentRoute = currentRoute,
-                                            query = queryState,
-                                            onQueryChange = onQueryChange,
-                                            pureBlack = pureBlack,
                                         )
                                     }
                                     NavHost(
@@ -1351,7 +1315,7 @@ class MainActivity : ComponentActivity() {
                                             snackbarHostState = snackbarHostState
                                         )
                                     }
-                                    if (oceansTablet && !hideAppChrome.value && !settingsPane &&
+                                    if (oceansTablet && !hideAppChrome.value &&
                                         (selectedTabRoute == Screens.Search.route || selectedTabRoute == Screens.Library.route)
                                     ) {
                                         OceansLyrics(
@@ -1388,7 +1352,6 @@ class MainActivity : ComponentActivity() {
                     // "share song" from any menu opens here, over the app and the player
                     com.mochyy.mochymusic.ui.player.share.song.SongShareHost()
 
-                    HomeUpdatePrompt(currentRoute = currentRoute)
 
                     sharedSong?.let { song ->
                         playerConnection?.let {

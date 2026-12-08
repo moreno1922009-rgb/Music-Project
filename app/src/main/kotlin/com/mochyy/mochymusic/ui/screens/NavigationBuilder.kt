@@ -104,7 +104,7 @@ import com.mochyy.mochymusic.ui.screens.search.OnlineSearchResult
 import com.mochyy.mochymusic.ui.screens.search.SearchScreen
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
-import com.mochyy.mochymusic.ui.screens.settings.ProfileScreen
+import com.mochyy.mochymusic.ui.oceans.*
 import com.mochyy.mochymusic.ui.screens.library.LibraryAlbumsScreen
 import com.mochyy.mochymusic.ui.screens.SectionDetailScreen
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -233,7 +233,7 @@ fun NavGraphBuilder.navigationBuilder(
     ) {
 
         CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
-            HomeScreen(navController = navController, snackbarHostState = snackbarHostState)
+            OceansHome(navController)
         }
     }
 
@@ -271,17 +271,7 @@ fun NavGraphBuilder.navigationBuilder(
         ComingSoonScreen(navController = navController, sectionTitle = sectionTitle)
     }
 
-    coverSourceComposable(Screens.Search.route) {
-        val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-        val useDarkTheme = ForceDarkTheme
-        val pureBlack = remember(pureBlackEnabled, useDarkTheme) {
-            pureBlackEnabled && useDarkTheme
-        }
-        SearchScreen(
-            navController = navController,
-            pureBlack = pureBlack
-        )
-    }
+    coverSourceComposable(Screens.Search.route) { OceansSearch(navController) }
 
     composable(
         route = "library",
@@ -289,14 +279,7 @@ fun NavGraphBuilder.navigationBuilder(
         exitTransition = { libraryExitTo(targetState.destination.route) },
         popEnterTransition = { libraryReturnFrom(initialState.destination.route) },
     ) {
-        val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-        val useDarkTheme = ForceDarkTheme
-        CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
-            com.mochyy.mochymusic.ui.screens.library.LibraryHomeScreen(
-                navController = navController,
-                pureBlack = remember(pureBlackEnabled, useDarkTheme) { pureBlackEnabled && useDarkTheme },
-            )
-        }
+        OceansLibrary(navController)
     }
 
     coverSourceComposable("library/songs") {
@@ -387,7 +370,7 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(Screens.Settings.route) {
-        ProfileScreen(navController = navController)
+        OceansSettings(navController)
     }
 
     composable("stats") {
@@ -402,14 +385,9 @@ fun NavGraphBuilder.navigationBuilder(
         com.mochyy.mochymusic.ui.screens.settings.PlaybackDiagnosticsScreen(navController = navController)
     }
 
-    composable(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) {
-        // on a wide screen the list itself stays at the left (MainActivity), so this side waits for a pick
-        if (com.mochyy.mochymusic.ui.utils.isWideLayout()) {
-            com.mochyy.mochymusic.ui.screens.settings.SettingsPanePlaceholder()
-        } else {
-            com.mochyy.mochymusic.ui.screens.settings.MochySettingsScreen(navController = navController)
-        }
-    }
+    composable(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) { OceansSettings(navController) }
+    composable(OceansAppearanceRoute) { OceansAppearance(navController) }
+    composable(OceansAboutRoute) { OceansAbout(navController) }
 
     // app behaviour kept general's route, so old links and search results still land on it
     composable("general_settings") {
@@ -417,6 +395,10 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(com.mochyy.mochymusic.ui.screens.settings.PlaybackSettingsRoute) {
+        OceansPlaybackSettings(navController)
+    }
+
+    composable(OceansAdvancedPlaybackRoute) {
         com.mochyy.mochymusic.ui.screens.settings.PlaybackSettingsScreen(navController = navController)
     }
 
@@ -430,10 +412,6 @@ fun NavGraphBuilder.navigationBuilder(
 
     composable(com.mochyy.mochymusic.ui.screens.settings.integrations.spotify.SpotifyRoute) {
         com.mochyy.mochymusic.ui.screens.settings.integrations.spotify.SpotifyScreen(navController = navController)
-    }
-
-    composable(com.mochyy.mochymusic.ui.screens.settings.integrations.discord.DiscordRoute) {
-        com.mochyy.mochymusic.ui.screens.settings.integrations.discord.DiscordScreen(navController = navController)
     }
 
     composable(com.mochyy.mochymusic.ui.screens.settings.integrations.backup.BackupRoute) {
@@ -482,6 +460,10 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(com.mochyy.mochymusic.ui.screens.settings.importsync.ImportSyncRoute) {
+        OceansImport(navController)
+    }
+
+    composable(OceansAdvancedImportRoute) {
         com.mochyy.mochymusic.ui.screens.settings.importsync.ImportSyncScreen(navController = navController)
     }
 
@@ -538,7 +520,7 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("audio_lab") {
-        com.mochyy.mochymusic.ui.screens.audiolab.AudioLabScreen(navController = navController)
+        OceansAudioLab(navController)
     }
 
     composable("audio_fx") {
@@ -660,7 +642,7 @@ fun NavGraphBuilder.navigationBuilder(
         },
     ) {
         CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
-            OnlineSearchResult(navController)
+            OceansSearchResults(navController)
         }
     }
 
@@ -775,6 +757,13 @@ fun NavGraphBuilder.navigationBuilder(
         CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
             OnlinePlaylistScreen(navController, scrollBehavior)
         }
+    }
+
+    composable(
+        route = OceansPlaylistRoute,
+        arguments = listOf(navArgument("playlistId") { type = NavType.StringType }),
+    ) { entry ->
+        entry.arguments?.getString("playlistId")?.let { OceansPlaylist(navController, it) }
     }
 
     composable(

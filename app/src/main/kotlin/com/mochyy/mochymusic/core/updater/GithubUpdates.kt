@@ -101,6 +101,8 @@ private val updateScope = kotlinx.coroutines.CoroutineScope(
 
 /** Every published release, asked for once and shared for [CacheTtlMillis] unless [force]d. */
 private suspend fun getReleases(force: Boolean): Result<List<ParsedRelease>> {
+    // The updater in the upstream app is for Mochy signing identities and version numbers.
+    if (BuildConfig.APPLICATION_ID.startsWith("app.oceans.")) return Result.success(emptyList())
     val deferred = synchronized(cacheLock) {
         if (!force) {
             val cached = cachedResult

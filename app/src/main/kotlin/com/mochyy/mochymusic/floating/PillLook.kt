@@ -45,7 +45,7 @@ private const val SoftAlpha = 0.58f
 @Immutable
 internal class PillColors(val bubble: Color, val ink: Color) {
     companion object {
-        val Default = PillColors(Color(0xFFE8EEF1), DarkInk)
+        val Default = PillColors(Color(0xFF0B2343), Color(0xFFBDF7FF))
 
         // keeps the accent's hue, nudged lighter or darker only as far as the ink needs to read
         fun from(accent: Color?): PillColors {

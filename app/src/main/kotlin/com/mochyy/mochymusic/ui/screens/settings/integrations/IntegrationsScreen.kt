@@ -35,12 +35,6 @@ fun IntegrationsScreen(navController: NavController) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IntegrationRow(
-                name = "Discord",
-                description = stringResource(R.string.integration_discord_desc),
-                icon = R.drawable.integration_discord,
-                onClick = { navController.navigate(DiscordRoute) },
-            )
-            IntegrationRow(
                 name = ScrobbleSite.LASTFM.label,
                 description = stringResource(R.string.integration_scrobbling_desc, ScrobbleSite.LASTFM.label),
                 icon = R.drawable.integration_lastfm,

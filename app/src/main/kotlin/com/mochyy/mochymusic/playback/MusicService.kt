@@ -961,7 +961,7 @@ class MusicService :
                 PendingIntent.FLAG_IMMUTABLE
             )
             val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle(getString(R.string.music_player))
+                .setContentTitle(getString(R.string.oceans_app_name))
                 .setContentText("")
                 .setSmallIcon(R.drawable.mochy_notification)
                 .setContentIntent(pending)

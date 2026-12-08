@@ -1433,13 +1433,14 @@ private fun MiniSongLines(title: String, artist: String, album: String, modifier
 @Composable
 private fun CoverPicture(thumbnailUrl: String?, modifier: Modifier = Modifier, zoom: (() -> Float)? = null) {
     val context = LocalContext.current
-    val imageRequest = remember(thumbnailUrl) {
+    val motion = com.mochyy.mochymusic.ui.utils.AppMotion.enabled
+    val imageRequest = remember(thumbnailUrl, motion) {
         ImageRequest.Builder(context)
-            .data(thumbnailUrl?.resize(1200, 1200))
+            .data(thumbnailUrl?.resize(1200, 1200) ?: R.drawable.oceans_launcher)
             .allowHardware(true)
             .size(CoilSize(1200, 1200))
             .precision(Precision.INEXACT)
-            .crossfade(false)
+            .apply { if (motion) crossfade(180) }
             .build()
     }
     if (zoom != null) {
@@ -1451,6 +1452,7 @@ private fun CoverPicture(thumbnailUrl: String?, modifier: Modifier = Modifier, z
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier,
+        error = painterResource(R.drawable.oceans_launcher),
     )
 }
 
