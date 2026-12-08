@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -51,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -149,10 +149,11 @@ private fun Oceans(player: MediaController?, connectionFailed: Boolean) {
     var duration by remember(player) { mutableLongStateOf(0) }
     var active by remember(player) { mutableStateOf(false) }
     var buffering by remember(player) { mutableStateOf(false) }
+    var playError by remember(player) { mutableStateOf(false) }
+    var queueIndex by remember(player) { mutableIntStateOf(-1) }
     var shuffle by remember(player) { mutableStateOf(false) }
     var repeat by remember(player) { mutableIntStateOf(0) }
     var queue by remember(player) { mutableStateOf(emptyList<MediaItem>()) }
-    var playError by remember(player) { mutableStateOf<String?>(null) }
     var saveTrack by remember { mutableStateOf<Track?>(null) }
     var newPlaylist by remember { mutableStateOf(false) }
     var importVisible by remember { mutableStateOf(false) }
@@ -165,10 +166,24 @@ private fun Oceans(player: MediaController?, connectionFailed: Boolean) {
             return
         }
         if (selected !in tracks.indices) return
-        playError = null
-        player.setMediaItems(tracks.map(Track::media), selected, 0)
+        val sameQueue = player.mediaItemCount == tracks.size &&
+            tracks.indices.all { player.getMediaItemAt(it).mediaId == tracks[it].id }
+        if (!sameQueue) {
+            player.setMediaItems(tracks.map(Track::media), selected, 0)
+        } else if (player.currentMediaItemIndex != selected || player.playbackState == Player.STATE_ENDED) {
+            player.seekToDefaultPosition(selected)
+        }
         player.prepare()
         player.play()
+    }
+
+    fun addToQueue(track: Track) {
+        if (player == null) {
+            scope.launch { snackbar.showSnackbar("El reproductor aún no está disponible.") }
+            return
+        }
+        player.addMediaItem(track.media())
+        scope.launch { snackbar.showSnackbar("Se añadió «${track.title}» a la cola.") }
     }
 
     DisposableEffect(player) {
@@ -180,6 +195,8 @@ private fun Oceans(player: MediaController?, connectionFailed: Boolean) {
                 active = player.playWhenReady &&
                     player.playbackState in Player.STATE_BUFFERING..Player.STATE_READY
                 buffering = player.playbackState == Player.STATE_BUFFERING
+                playError = player.playerError != null
+                queueIndex = player.currentMediaItemIndex
                 shuffle = player.shuffleModeEnabled
                 repeat = player.repeatMode
                 queue = List(player.mediaItemCount) { player.getMediaItemAt(it) }
@@ -187,9 +204,6 @@ private fun Oceans(player: MediaController?, connectionFailed: Boolean) {
         }
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) = refresh()
-            override fun onPlayerError(error: PlaybackException) {
-                playError = "No se pudo reproducir la pista. Comprueba la conexión o elige otra."
-            }
         }
         player?.addListener(listener)
         refresh()
@@ -202,12 +216,11 @@ private fun Oceans(player: MediaController?, connectionFailed: Boolean) {
             if (active) {
                 player.pause()
             } else {
-                playError = null
                 if (player.playbackState == Player.STATE_IDLE) {
                     player.prepare()
                 }
                 if (player.playbackState == Player.STATE_ENDED) {
-                    player.seekToDefaultPosition(0)
+                    player.seekToDefaultPosition(player.currentMediaItemIndex)
                 }
                 player.play()
             }
@@ -266,8 +279,9 @@ private fun Oceans(player: MediaController?, connectionFailed: Boolean) {
     var seek by remember(item) { mutableStateOf<Float?>(null) }
     val visiblePosition = seek?.toLong() ?: position
 
+    val typingSearch = page == Page.SEARCH && !expanded && WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { insets ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(insets)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()) {
             val wide = landscape && maxWidth >= 850.dp
             Column(Modifier.fillMaxSize()) {
                 if (!wide && !expanded) {
@@ -317,7 +331,9 @@ private fun Oceans(player: MediaController?, connectionFailed: Boolean) {
                             val favorite: (Track) -> Unit = { library.toggle(it) }
                             val save: (Track) -> Unit = { saveTrack = it }
                             when (page) {
-                                Page.SEARCH -> pageState.SaveableStateProvider("search") { Search(current?.mediaId, library.favorites, ::play, favorite, save) }
+                                Page.SEARCH -> pageState.SaveableStateProvider("search") {
+                                    Search(current?.mediaId, library.favorites, ::play, favorite, save, ::addToQueue, typingSearch)
+                                }
                                 Page.HOME -> Column {
                                     Text("Inicio", style = MaterialTheme.typography.headlineLarge)
                                     Spacer(Modifier.height(20.dp))
@@ -342,8 +358,14 @@ private fun Oceans(player: MediaController?, connectionFailed: Boolean) {
                         }
                     }
                 }
-                if (playError != null || buffering) Text(playError ?: "Cargando audio…", Modifier.padding(horizontal = 16.dp), color = Mist)
-                PlayerBar(item, wide, active, position = visiblePosition, duration = duration,
+                if (playError || buffering) {
+                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (playError) "No se pudo reproducir la pista." else "Cargando audio…",
+                            Modifier.weight(1f), color = Mist)
+                        if (playError) TextButton(onClick = ::togglePlayback) { Text("Reintentar") }
+                    }
+                }
+                PlayerBar(item, wide, active, compact = typingSearch, position = visiblePosition, duration = duration,
                     shuffle = shuffle, repeat = repeat, onExpand = { expanded = !expanded },
                     onPrevious = { player?.seekToPrevious() }, onNext = { player?.seekToNext() },
                     onToggle = ::togglePlayback,
@@ -368,7 +390,7 @@ private fun Oceans(player: MediaController?, connectionFailed: Boolean) {
                         player?.play()
                         queueVisible = false
                     }) { Text(entry.mediaMetadata.title?.toString().orEmpty(),
-                        color = if (i == player?.currentMediaItemIndex) Cyan else Color.White) }
+                        color = if (i == queueIndex) Cyan else Color.White) }
                 }
             }
         },
@@ -459,77 +481,127 @@ private fun Login(enter: () -> Unit) {
 }
 
 
+private sealed interface SearchResults<out T> {
+    data object Loading : SearchResults<Nothing>
+    data object Failed : SearchResults<Nothing>
+    data class Ready<T>(val value: T) : SearchResults<T>
+}
+
+@Composable
+private fun <T> rememberSearchResults(
+    request: Any, attempt: Int, debounce: Boolean = false, load: suspend () -> T
+): SearchResults<T> {
+    var state by remember(request, attempt) { mutableStateOf<SearchResults<T>>(SearchResults.Loading) }
+    LaunchedEffect(request, attempt) {
+        try {
+            if (debounce) delay(350)
+            state = SearchResults.Ready(load())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            state = SearchResults.Failed
+        }
+    }
+    return state
+}
+
 @Composable
 private fun Search(
     current: String?, favorites: List<Track>, play: (List<Track>, Int) -> Unit,
-    favorite: (Track) -> Unit, save: (Track) -> Unit
+    favorite: (Track) -> Unit, save: (Track) -> Unit, addToQueue: (Track) -> Unit, compact: Boolean
 ) {
     var input by rememberSaveable { mutableStateOf("") }
-    var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(Category.SONGS) }
-    var selection by remember { mutableStateOf<Result?>(null) }
-    var retry by remember { mutableIntStateOf(0) }
-    var results by remember { mutableStateOf(emptyList<Result>()) }
-    var loading by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<String?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedTitle by rememberSaveable { mutableStateOf("") }
+    var searchAttempt by remember { mutableIntStateOf(0) }
+    var detailAttempt by remember { mutableIntStateOf(0) }
+    val query = input.trim()
     val keyboard = LocalSoftwareKeyboardController.current
-    val submit: () -> Unit = { selection = null; query = input.trim(); retry++; keyboard?.hide() }
-    BackHandler(selection != null) { selection = null }
-    LaunchedEffect(query, category, selection, retry) {
-        results = emptyList()
-        failure = null
-        if (query.isBlank()) return@LaunchedEffect
-        loading = true
-        try {
-            results = selection?.let { Audius.tracks(it, category) } ?: Audius.search(query, category)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: java.net.UnknownHostException) {
-            failure = "Sin conexión al catálogo. Comprueba tu conexión a internet."
-        } catch (e: Exception) {
-            failure = "No se pudo consultar Audius. Intenta de nuevo."
-        } finally {
-            loading = false
-        }
+    val submit: () -> Unit = {
+        selectedId = null
+        if (query.isNotEmpty()) searchAttempt++
+        keyboard?.hide()
     }
+    BackHandler(selectedId != null) { selectedId = null }
+    val catalog = if (query.isNotEmpty()) {
+        rememberSearchResults(query, searchAttempt, debounce = searchAttempt == 0) { Audius.search(query) }
+    } else null
+    val detail = selectedId?.let { id ->
+        rememberSearchResults(category to id, detailAttempt) { Audius.tracks(id, category) }
+    }
+    val state = detail ?: when (catalog) {
+        is SearchResults.Ready -> SearchResults.Ready(catalog.value[category].orEmpty())
+        SearchResults.Loading -> SearchResults.Loading
+        SearchResults.Failed -> SearchResults.Failed
+        null -> null
+    }
+
     Column(Modifier.fillMaxSize()) {
-        Text("Buscar música", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text("Catálogo en línea · Audius", color = Cyan, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-        OutlinedTextField(input, { input = it.take(150) }, Modifier.fillMaxWidth(), singleLine = true,
+        if (!compact) {
+            Text("Buscar música", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Catálogo en línea · Audius", color = Cyan, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+        }
+        OutlinedTextField(input, {
+            input = it.take(150)
+            selectedId = null
+            searchAttempt = 0
+        }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Canción, artista o álbum") },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submit() }),
-            trailingIcon = { TextButton(onClick = submit) { Text("Buscar") } })
+            trailingIcon = {
+                if (input.isNotEmpty()) Control("×", "Borrar búsqueda") {
+                    input = ""
+                    selectedId = null
+                    searchAttempt = 0
+                }
+            })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Category.entries.forEach { option ->
-                FilterChip(selected = category == option, onClick = { selection = null; category = option },
+                FilterChip(selected = category == option, onClick = { selectedId = null; category = option },
                     label = { Text(option.label) })
             }
         }
-        selection?.let { selected ->
-            TextButton(onClick = { selection = null }) { Text("Volver a resultados") }
-            Text(selected.title, style = MaterialTheme.typography.titleLarge)
+        if (selectedId != null) {
+            TextButton(onClick = { selectedId = null }) { Text("Volver a resultados") }
+            Text(selectedTitle, style = MaterialTheme.typography.titleLarge)
         }
-        when {
-            loading -> Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(22.dp)); Spacer(Modifier.width(12.dp)); Text("Buscando…")
+        when (state) {
+            SearchResults.Loading -> Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(if (selectedId == null) "Buscando…" else "Cargando canciones…")
             }
-            failure != null -> Column {
-                Text(failure.orEmpty(), color = Mist)
-                TextButton(onClick = { retry++ }) { Text("Reintentar") }
+            SearchResults.Failed -> Column {
+                Text("No se pudo consultar Audius. Comprueba tu conexión e inténtalo de nuevo.", color = Mist)
+                TextButton(onClick = {
+                    if (selectedId == null) searchAttempt++ else detailAttempt++
+                }) { Text("Reintentar") }
             }
-            query.isBlank() -> Column {
+            null -> Column {
                 Text("Demo sin conexión", style = MaterialTheme.typography.titleLarge)
                 TrackRows(listOf(demo.result()), current, favorites, { play(listOf(demo), 0) }, favorite, save)
             }
-            results.isEmpty() -> Text("Sin resultados.", color = Mist)
-            else -> {
-                if (selection == null) Text("Resultados", style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(vertical = 8.dp))
-                TrackRows(results, current, favorites, { index ->
-                    val result = results[index]
-                    if (result.track == null) selection = result else play(results.mapNotNull { it.track }, index)
-                }, favorite, save)
+            is SearchResults.Ready -> {
+                val results = state.value
+                if (results.isEmpty()) {
+                    Text(if (selectedId == null) "Sin resultados para «$query»." else "No hay canciones disponibles.",
+                        color = Mist)
+                } else key(query, category, selectedId) {
+                    TrackRows(results, current, favorites, { index ->
+                        val result = results[index]
+                        val track = result.track
+                        keyboard?.hide()
+                        if (track == null) {
+                            selectedId = result.id
+                            selectedTitle = result.title
+                        } else {
+                            val tracks = results.mapNotNull { it.track }
+                            play(tracks, tracks.indexOf(track))
+                        }
+                    }, favorite, save, addToQueue)
+                }
             }
         }
     }
@@ -537,7 +609,7 @@ private fun Search(
 
 @Composable
 private fun TrackRows(results: List<Result>, current: String?, favorites: List<Track>, select: (Int) -> Unit,
-                      favorite: (Track) -> Unit, save: (Track) -> Unit) {
+                      favorite: (Track) -> Unit, save: (Track) -> Unit, addToQueue: ((Track) -> Unit)? = null) {
     LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         itemsIndexed(results) { index, result ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -556,6 +628,12 @@ private fun TrackRows(results: List<Result>, current: String?, favorites: List<T
                     Box {
                         Control("⋮", "Opciones de " + track.title) { menu = true }
                         DropdownMenu(menu, { menu = false }) {
+                            if (addToQueue != null) {
+                                DropdownMenuItem(text = { Text("Añadir a la cola") }, onClick = {
+                                    menu = false
+                                    addToQueue(track)
+                                })
+                            }
                             DropdownMenuItem(text = { Text("Añadir a playlist") }, onClick = { menu = false; save(track) })
                         }
                     }
@@ -692,7 +770,7 @@ private fun clock(ms: Long): String {
 }
 
 @Composable
-private fun PlayerBar(item: MediaItem?, wide: Boolean, active: Boolean, position: Long, duration: Long,
+private fun PlayerBar(item: MediaItem?, wide: Boolean, active: Boolean, compact: Boolean, position: Long, duration: Long,
                       shuffle: Boolean, repeat: Int, onExpand: () -> Unit, onPrevious: () -> Unit,
                       onNext: () -> Unit, onToggle: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
                       onSeek: (Float) -> Unit, onSeekEnd: () -> Unit, onQueue: () -> Unit) {
@@ -736,7 +814,7 @@ private fun PlayerBar(item: MediaItem?, wide: Boolean, active: Boolean, position
                 extras()
             }
         }
-        if (!wide) Row(verticalAlignment = Alignment.CenterVertically) {
+        if (!wide && !compact) Row(verticalAlignment = Alignment.CenterVertically) {
             progress(Modifier.weight(1f))
             extras()
         }

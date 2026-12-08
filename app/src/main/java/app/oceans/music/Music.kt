@@ -62,8 +62,9 @@ object Audius {
         !j.optBoolean("is_delete") && !j.optBoolean("is_scheduled_release")
     private fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
 
-    private fun results(query: String, category: Category): List<Result> {
-        val body = request("/search/full?query=" + encode(query)) as JSONObject
+    private fun searchCatalog(query: String) = request("/search/full?query=" + encode(query)) as JSONObject
+
+    private fun results(body: JSONObject, category: Category): List<Result> {
         val rows = body.optJSONArray(category.field)?.objects().orEmpty()
         return when (category) {
             Category.SONGS -> rows.filter(::allowed).map { track(it).result() }
@@ -74,14 +75,17 @@ object Audius {
                 Result(it.getString("id"), it.getString("playlist_name"),
                     it.optJSONObject("user")?.optString("name").orEmpty(), artwork(it))
             }
-        }.take(40)
+        }.distinctBy { it.id }.take(40)
     }
 
-    suspend fun search(query: String, category: Category) = withContext(Dispatchers.IO) { results(query, category) }
+    suspend fun search(query: String) = withContext(Dispatchers.IO) {
+        val body = searchCatalog(query)
+        Category.entries.associateWith { results(body, it) }
+    }
 
-    suspend fun tracks(result: Result, category: Category) = withContext(Dispatchers.IO) {
+    suspend fun tracks(id: String, category: Category) = withContext(Dispatchers.IO) {
         val route = if (category == Category.ARTISTS) "users" else "playlists"
-        (request("/$route/" + result.id + "/tracks") as JSONArray).objects().filter(::allowed).map { track(it).result() }
+        (request("/$route/" + encode(id) + "/tracks") as JSONArray).objects().filter(::allowed).map { track(it).result() }
     }
 
     private fun normalized(value: String) = Normalizer.normalize(value, Normalizer.Form.NFD)
@@ -103,7 +107,7 @@ object Audius {
         val matches = source.map { item ->
             val original = track(item)
             val match = original.takeIf { allowed(item) }
-                ?: results(original.title + " " + original.artist, Category.SONGS).mapNotNull { it.track }
+                ?: results(searchCatalog(original.title + " " + original.artist), Category.SONGS).mapNotNull { it.track }
                     .firstOrNull { normalized(it.title) == normalized(original.title) && normalized(it.artist) == normalized(original.artist) }
             Match(original.title, original.artist, match)
         }
