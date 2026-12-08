@@ -555,6 +555,7 @@ object EqPresets {
     fun flatNodes(): List<ParametricEQBand> = nodesFor(DoubleArray(Frequencies.size))
 
     val BuiltIn = listOf(
+        Preset("oceans", "Oceans", doubleArrayOf(2.0, 1.0, -0.75, -1.5, 0.0, 0.75, 1.75, 2.0, 1.5, 1.0)),
         Preset(FlatId, "Flat", doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)),
         Preset("acoustic", "Acoustic", doubleArrayOf(4.5, 4.5, 3.5, 1.0, 1.5, 1.5, 3.0, 3.5, 3.0, 1.5)),
         Preset("bass_boost", "Bass Booster", doubleArrayOf(5.5, 4.5, 3.5, 2.5, 1.2, 0.0, 0.0, 0.0, 0.0, 0.0)),

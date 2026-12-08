@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,36 +43,54 @@ internal fun isOceansTablet(): Boolean =
     isLandscapeLayout() && LocalConfiguration.current.screenWidthDp >= 840
 
 @Composable
-internal fun OceansRail(screens: List<Screens>, selectedRoute: String, onSelect: (Screens) -> Unit) {
+internal fun OceansRail(
+    screens: List<Screens>,
+    selectedRoute: String,
+    audioLabSelected: Boolean,
+    onAudioLab: () -> Unit,
+    onSelect: (Screens) -> Unit,
+) {
     Column(
-        modifier = Modifier.width(132.dp).fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 8.dp, vertical = 44.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.width(148.dp).fillMaxHeight()
+            .background(Brush.verticalGradient(listOf(OceanNavy, OceanPanel, OceanNavy)))
+            .padding(horizontal = 10.dp, vertical = 30.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Image(painterResource(R.drawable.oceans_launcher), contentDescription = null, modifier = Modifier.size(54.dp))
-        Text(stringResource(R.string.oceans_app_name), style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
+            Image(painterResource(R.drawable.oceans_launcher), contentDescription = null, modifier = Modifier.size(40.dp))
+            Text(stringResource(R.string.oceans_app_name), style = MaterialTheme.typography.titleLarge)
+        }
         screens.forEach { screen ->
-            val selected = selectedRoute == screen.route
-            val chipColor by animateColorAsState(
-                targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainer,
-                animationSpec = tween(150),
-                label = "oceans_navigation",
-            )
-            TextButton(
-                onClick = { onSelect(screen) },
-                modifier = Modifier.fillMaxWidth().background(
-                    chipColor, MaterialTheme.shapes.medium,
-                ),
-            ) {
-                Text(
-                    stringResource(screen.titleId),
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
+            if (screen == Screens.Settings) {
+                OceansRailLink("Audio Lab", R.drawable.equalizer, audioLabSelected, onAudioLab)
+            }
+            val icon = when (screen) {
+                Screens.Home -> R.drawable.home_outlined
+                Screens.Search -> R.drawable.search_outline
+                Screens.Library -> R.drawable.queue_music
+                Screens.Settings -> R.drawable.settings
+            }
+            OceansRailLink(stringResource(screen.titleId), icon, !audioLabSelected && selectedRoute == screen.route) {
+                onSelect(screen)
             }
         }
+        OceanWave(Modifier.fillMaxWidth().weight(1f), amplitude = 0.25f)
+    }
+}
+
+@Composable
+private fun OceansRailLink(label: String, icon: Int, selected: Boolean, onClick: () -> Unit) {
+    val chipColor by animateColorAsState(
+        if (selected) OceanCyan.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
+        tween(150), label = "oceans_navigation",
+    )
+    TextButton(onClick = onClick,
+        modifier = Modifier.fillMaxWidth().background(chipColor, MaterialTheme.shapes.medium),
+        contentPadding = PaddingValues(horizontal = 8.dp),
+    ) {
+        val tint = if (selected) OceanCyan else MaterialTheme.colorScheme.onSurface
+        Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(label, color = tint, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
     }
 }
 

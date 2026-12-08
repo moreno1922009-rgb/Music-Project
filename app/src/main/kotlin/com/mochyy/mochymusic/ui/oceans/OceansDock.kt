@@ -36,12 +36,13 @@ import com.mochyy.mochymusic.ui.player.models.TrackInfo
 import com.mochyy.mochymusic.ui.player.models.TransportState
 import com.mochyy.mochymusic.ui.screens.Screens
 import com.mochyy.mochymusic.utils.rememberPreference
+import com.mochyy.mochymusic.utils.makeTimeString
 import kotlin.math.sin
 
 internal val OceansDockPreviousKey = booleanPreferencesKey("oceans_dock_previous")
 
 internal fun oceansDockHeight(wide: Boolean, hasTrack: Boolean) = when {
-    wide && hasTrack -> 100.dp
+    wide && hasTrack -> 76.dp
     wide -> 0.dp
     hasTrack -> 140.dp
     else -> 56.dp
@@ -70,12 +71,21 @@ internal fun OceansDock(
         if (showPlayback && player != null) {
             val track by player.uiState.trackInfo.collectAsState()
             val transport by player.uiState.transportState.collectAsState()
-            OceansWaveProgress(player, track.mediaId)
+            if (!wide) OceansWaveProgress(player, track.mediaId)
             Row(
-                Modifier.fillMaxWidth().height(if (wide) 72.dp else 56.dp).padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().height(if (wide) 76.dp else 56.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DockTrack(track, onExpand, Modifier.weight(1f))
+                if (wide) {
+                    DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
+                        if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", player::toggleLike,
+                        tint = if (track.liked) OceanCyan else Color.White)
+                    val progress by player.progressState.collectAsState()
+                    Text(makeTimeString(progress.position.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
+                    OceansWaveProgress(player, track.mediaId, Modifier.weight(1.4f))
+                    Text(makeTimeString(progress.duration.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
+                }
                 if (wide) DockButton(R.drawable.shuffle, "Aleatorio", {
                     player.player.shuffleModeEnabled = !transport.shuffleModeEnabled
                 }, tint = if (transport.shuffleModeEnabled) OceanCyan else Color.White)
@@ -169,12 +179,12 @@ private fun DockTab(screen: Screens, active: Boolean, onSelect: () -> Unit, modi
 }
 
 @Composable
-internal fun OceansWaveProgress(player: PlayerConnection, mediaId: String) {
+internal fun OceansWaveProgress(player: PlayerConnection, mediaId: String, modifier: Modifier = Modifier) {
     val progress by player.progressState.collectAsState()
     var pending by remember(mediaId) { mutableStateOf<Float?>(null) }
     val duration = progress.duration
     val fraction = (pending ?: if (duration > 0) progress.position.toFloat() / duration else 0f).coerceIn(0f, 1f)
-    Box(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().height(28.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val margin = 10.dp.toPx()
             val width = (size.width - 2 * margin).coerceAtLeast(0f)

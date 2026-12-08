@@ -1112,6 +1112,8 @@ class MainActivity : ComponentActivity() {
                                         OceansRail(
                                             screens = navigationItems,
                                             selectedRoute = selectedTabRoute,
+                                            audioLabSelected = currentRoute == "audio_lab",
+                                            onAudioLab = { navController.navigate("audio_lab") { launchSingleTop = true } },
                                             onSelect = { screen ->
                                                 navController.onTabTapped(screen, selectedTabRoute == screen.route) {
                                                     coroutineScope.launch {
@@ -1191,7 +1193,7 @@ class MainActivity : ComponentActivity() {
                                             snackbarHostState = snackbarHostState
                                         )
                                     }
-                                    if (oceansTablet && !hideAppChrome.value &&
+                                    if (oceansTablet && !hideAppChrome.value && currentRoute != "audio_lab" &&
                                         (selectedTabRoute == Screens.Search.route || selectedTabRoute == Screens.Library.route)
                                     ) {
                                         OceansLyrics(
