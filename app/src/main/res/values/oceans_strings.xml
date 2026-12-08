@@ -1,0 +1,15 @@
+<resources>
+    <string name="oceans_app_name" translatable="false">Oceans</string>
+    <string name="oceans_credit">Oceans uses Mochy Music by realidkroo · github.com/realidkroo/Mochy-Music</string>
+    <string name="oceans_demo">Play offline demo · Pulso azul</string>
+    <string name="oceans_demo_error">The offline demo could not be opened.</string>
+    <string name="oceans_lyrics_empty">Play a track to see its lyrics</string>
+    <string name="oceans_expand_player">Open player</string>
+    <string name="oceans_search_error">Could not search the catalog. Check your connection and try again.</string>
+    <string name="oceans_retry">Retry</string>
+    <string name="oceans_audio_route">Selected or estimated audio route: %1$s</string>
+    <string name="oceans_audio_route_note">USB availability and Audio Pass depend on the active device. Direct or bit-perfect output can bypass app effects.</string>
+    <string name="oceans_track_unavailable">This track could not be played. Check your connection or try another version.</string>
+    <string name="oceans_surround_title">Surround processing</string>
+    <string name="oceans_surround_description">Software rendering. Dolby decoding and the Android spatializer depend on the source and device.</string>
+</resources>

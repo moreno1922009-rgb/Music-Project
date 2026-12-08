@@ -1,0 +1,116 @@
+package com.mochyy.mochymusic.ui.oceans
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.mochyy.mochymusic.LocalPlayerConnection
+import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.ui.player.LyricsScreen
+import com.mochyy.mochymusic.ui.screens.Screens
+import com.mochyy.mochymusic.ui.utils.isLandscapeLayout
+
+@Composable
+internal fun isOceansTablet(): Boolean =
+    isLandscapeLayout() && LocalConfiguration.current.screenWidthDp >= 840
+
+@Composable
+internal fun OceansRail(screens: List<Screens>, selectedRoute: String, onSelect: (Screens) -> Unit) {
+    Column(
+        modifier = Modifier.width(132.dp).fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 8.dp, vertical = 44.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Image(painterResource(R.drawable.oceans_launcher), contentDescription = null, modifier = Modifier.size(54.dp))
+        Text(stringResource(R.string.oceans_app_name), style = MaterialTheme.typography.titleLarge)
+        screens.forEach { screen ->
+            val selected = selectedRoute == screen.route
+            val chipColor by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainer,
+                animationSpec = tween(150),
+                label = "oceans_navigation",
+            )
+            TextButton(
+                onClick = { onSelect(screen) },
+                modifier = Modifier.fillMaxWidth().background(
+                    chipColor, MaterialTheme.shapes.medium,
+                ),
+            ) {
+                Text(
+                    stringResource(screen.titleId),
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun OceansLyrics(bottomInset: Dp, onExpand: () -> Unit) {
+    val player = LocalPlayerConnection.current
+    BoxWithConstraints(
+        modifier = Modifier.width(272.dp).fillMaxHeight()
+            .background(Brush.verticalGradient(listOf(
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                MaterialTheme.colorScheme.surface,
+            )))
+            .padding(top = 40.dp, bottom = bottomInset),
+    ) {
+        val height = maxHeight
+        if (player == null) {
+            LyricsPlaceholder()
+        } else {
+            val track by player.mediaMetadata.collectAsState()
+            if (track == null) {
+                LyricsPlaceholder()
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    TextButton(onClick = onExpand, modifier = Modifier.align(Alignment.End)) {
+                        Text(stringResource(R.string.oceans_expand_player))
+                    }
+                    LyricsScreen(
+                        onClose = onExpand,
+                        screenHeight = height,
+                        contentBottomInset = 0.dp,
+                        showHeader = false,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsPlaceholder() {
+    Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+        Text(stringResource(R.string.oceans_lyrics_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

@@ -1,0 +1,14 @@
+<resources>
+    <string name="oceans_credit">Oceans usa Mochy Music de realidkroo · github.com/realidkroo/Mochy-Music</string>
+    <string name="oceans_demo">Reproducir demo sin conexión · Pulso azul</string>
+    <string name="oceans_demo_error">No se pudo abrir la demo sin conexión.</string>
+    <string name="oceans_lyrics_empty">Reproduce una pista para ver su letra</string>
+    <string name="oceans_expand_player">Abrir reproductor</string>
+    <string name="oceans_search_error">No se pudo consultar el catálogo. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="oceans_retry">Reintentar</string>
+    <string name="oceans_audio_route">Salida seleccionada o estimada: %1$s</string>
+    <string name="oceans_audio_route_note">El audio USB y Audio Pass dependen de la salida activa. Los modos directo y bit-perfect pueden omitir los efectos de Oceans.</string>
+    <string name="oceans_track_unavailable">No se pudo reproducir esta pista. Comprueba tu conexión o prueba otra versión.</string>
+    <string name="oceans_surround_title">Procesamiento envolvente</string>
+    <string name="oceans_surround_description">Procesamiento por software. La decodificación Dolby y el espacializador de Android dependen de la fuente y del dispositivo.</string>
+</resources>
