@@ -1,0 +1,203 @@
+package com.mochyy.mochymusic.ui.oceans
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
+import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.playback.PlayerConnection
+import com.mochyy.mochymusic.ui.player.models.TrackInfo
+import com.mochyy.mochymusic.ui.player.models.TransportState
+import com.mochyy.mochymusic.ui.screens.Screens
+import kotlin.math.sin
+
+internal fun oceansDockHeight(wide: Boolean, hasTrack: Boolean) = when {
+    wide && hasTrack -> 100.dp
+    wide -> 0.dp
+    hasTrack -> 140.dp
+    else -> 56.dp
+}
+
+@Composable
+internal fun OceansDock(
+    player: PlayerConnection?,
+    wide: Boolean,
+    showPlayback: Boolean,
+    screens: List<Screens>,
+    selectedRoute: String,
+    onSelect: (Screens) -> Unit,
+    onExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (wide && !showPlayback) return
+    val frame = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+    Column(
+        modifier.fillMaxWidth().clip(frame)
+            .background(Brush.verticalGradient(listOf(Color(0xFF123454), OceanNavy)))
+            .border(1.dp, Color(0xFF24506F), frame)
+            .navigationBarsPadding(),
+    ) {
+        if (showPlayback && player != null) {
+            val track by player.uiState.trackInfo.collectAsState()
+            val transport by player.uiState.transportState.collectAsState()
+            OceansWaveProgress(player, track.mediaId)
+            Row(
+                Modifier.fillMaxWidth().height(if (wide) 72.dp else 56.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DockTrack(track, onExpand, Modifier.weight(1f))
+                if (wide) DockButton(R.drawable.shuffle, "Aleatorio", {
+                    player.player.shuffleModeEnabled = !transport.shuffleModeEnabled
+                }, tint = if (transport.shuffleModeEnabled) OceanCyan else Color.White)
+                if (wide) DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious,
+                    enabled = transport.canSkipPrevious)
+                DockPlayPause(transport, player::togglePlayPause)
+                DockButton(R.drawable.skip_next, "Siguiente", player::seekToNext, enabled = transport.canSkipNext)
+                if (wide) DockButton(
+                    if (transport.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
+                    "Cambiar repetición",
+                    {
+                        player.player.repeatMode = when (transport.repeatMode) {
+                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                            else -> Player.REPEAT_MODE_OFF
+                        }
+                    },
+                    tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) Color.White else OceanCyan,
+                )
+            }
+        }
+        if (!wide) {
+            HorizontalDivider(color = Color(0xFF1B3957))
+            Row(Modifier.fillMaxWidth().height(55.dp)) {
+                screens.forEach { screen -> DockTab(screen, selectedRoute == screen.route, { onSelect(screen) }, Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockTrack(track: TrackInfo, onExpand: () -> Unit, modifier: Modifier) {
+    val expand by rememberUpdatedState(onExpand)
+    Row(
+        modifier.heightIn(min = 48.dp)
+            .pointerInput(Unit) {
+                var distance = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { distance = 0f },
+                    onDragEnd = { if (distance < -24.dp.toPx()) expand() },
+                ) { change, amount -> change.consume(); distance += amount }
+            }
+            .clickable(onClickLabel = "Abrir reproductor", onClick = onExpand),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OceanCover(track.thumbnailUrl, Modifier.size(40.dp))
+        Column(Modifier.weight(1f).padding(end = 6.dp)) {
+            Text(track.title.ifBlank { "Reproductor" }, style = MaterialTheme.typography.titleSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (track.artist.isNotBlank()) Text(track.artist, color = Color(0xFFA6B9D1),
+                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun DockPlayPause(transport: TransportState, onClick: () -> Unit) {
+    IconButton(onClick, modifier = Modifier.size(48.dp)) {
+        Box(Modifier.size(42.dp).background(OceanCyan, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(if (transport.isPlaying) R.drawable.pause else R.drawable.play),
+                if (transport.isPlaying) "Pausar" else "Reproducir", tint = OceanNavy, modifier = Modifier.size(23.dp))
+        }
+    }
+}
+
+@Composable
+private fun DockButton(icon: Int, label: String, onClick: () -> Unit, enabled: Boolean = true, tint: Color = Color.White) {
+    IconButton(onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
+        Icon(painterResource(icon), label, tint = tint.copy(alpha = if (enabled) 1f else 0.35f),
+            modifier = Modifier.size(21.dp))
+    }
+}
+
+@Composable
+private fun DockTab(screen: Screens, active: Boolean, onSelect: () -> Unit, modifier: Modifier) {
+    val (icon, label) = when (screen) {
+        Screens.Home -> R.drawable.home_outlined to "Inicio"
+        Screens.Search -> R.drawable.search_outline to "Buscar"
+        Screens.Library -> R.drawable.queue_music to "Biblioteca"
+        Screens.Settings -> R.drawable.settings to "Ajustes"
+    }
+    val color by animateColorAsState(if (active) OceanCyan else Color(0xFFA6B9D1), tween(150), label = "dock-tab")
+    Column(
+        modifier.fillMaxHeight().clickable(onClick = onSelect).semantics { selected = active },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(21.dp))
+        Text(label, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun OceansWaveProgress(player: PlayerConnection, mediaId: String) {
+    val progress by player.progressState.collectAsState()
+    var pending by remember(mediaId) { mutableStateOf<Float?>(null) }
+    val duration = progress.duration
+    val fraction = (pending ?: if (duration > 0) progress.position.toFloat() / duration else 0f).coerceIn(0f, 1f)
+    Box(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val margin = 10.dp.toPx()
+            val width = (size.width - 2 * margin).coerceAtLeast(0f)
+            fun y(x: Float): Float = center.y + sin(x * 14f) * 2.6.dp.toPx()
+            val wave = Path()
+            for (i in 0..80) {
+                val t = i / 80f
+                if (i == 0) wave.moveTo(margin, y(t)) else wave.lineTo(margin + width * t, y(t))
+            }
+            drawPath(wave, Color(0xFF426B84), style = Stroke(1.5.dp.toPx()))
+            val x = margin + width * fraction
+            clipRect(right = x) { drawPath(wave, OceanCyan, style = Stroke(2.dp.toPx())) }
+            if (duration > 0) drawCircle(OceanCyan, radius = 3.5.dp.toPx(), center = Offset(x, y(fraction)))
+        }
+        Slider(
+            value = fraction,
+            onValueChange = { pending = it },
+            onValueChangeFinished = {
+                pending?.let { if (duration > 0) player.seekTo((it * duration).toLong()) }
+                pending = null
+            },
+            enabled = duration > 0,
+            colors = SliderDefaults.colors(
+                thumbColor = Color.Transparent, activeTrackColor = Color.Transparent,
+                inactiveTrackColor = Color.Transparent, disabledThumbColor = Color.Transparent,
+                disabledActiveTrackColor = Color.Transparent, disabledInactiveTrackColor = Color.Transparent,
+            ),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Progreso de reproducción" },
+        )
+    }
+}

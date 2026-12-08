@@ -74,7 +74,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import com.mochyy.mochymusic.ui.utils.isWideLayout
 import com.mochyy.mochymusic.ui.oceans.OceansRail
-import com.mochyy.mochymusic.ui.oceans.OceansBottomNavigation
+import com.mochyy.mochymusic.ui.oceans.OceansDock
+import com.mochyy.mochymusic.ui.oceans.oceansDockHeight
 import com.mochyy.mochymusic.ui.oceans.OceansLyrics
 import com.mochyy.mochymusic.ui.oceans.isOceansTablet
 import com.mochyy.mochymusic.link.isTelevision
@@ -161,10 +162,7 @@ import com.mochyy.mochymusic.constants.DisableScreenshotKey
 import com.mochyy.mochymusic.constants.DynamicThemeKey
 import com.mochyy.mochymusic.constants.EnableHighRefreshRateKey
 import com.mochyy.mochymusic.constants.MiniPlayerBottomSpacing
-import com.mochyy.mochymusic.constants.MiniPlayerHeight
 import com.mochyy.mochymusic.constants.NavigationBarHeight
-import com.mochyy.mochymusic.constants.SlimNavBarHeight
-import com.mochyy.mochymusic.constants.SlimNavBarKey
 import com.mochyy.mochymusic.constants.StopMusicOnTaskClearKey
 
 import com.mochyy.mochymusic.core.updater.getAutoUpdateCheckSetting
@@ -660,7 +658,6 @@ class MainActivity : ComponentActivity() {
                 val navigationItems = remember {
                         Screens.MainScreens
                 }
-                val (slimNav) = rememberPreference(SlimNavBarKey, defaultValue = false)
                 // flipped in Experimental while the app is open: it starts (or stops) turning right away
                 val (landscapeUnlocked) = rememberPreference(com.mochyy.mochymusic.constants.LandscapeUnlockedKey, defaultValue = true)
                 LaunchedEffect(landscapeUnlocked) {
@@ -739,47 +736,19 @@ class MainActivity : ComponentActivity() {
                         currentRoute?.startsWith("search/") == true
                     }
                 }
-                // a phone on its side or a tablet: the mini player and the tabs share one pill along the bottom
                 val oceansTablet = isOceansTablet()
-                val wideBar = if (isWideLayout() && !oceansTablet && com.mochyy.mochymusic.ui.utils.isLandscapeWindow()) {
-                    com.mochyy.mochymusic.ui.component.rememberWideBar(maxWidth, maxHeight, navigationItems.size)
-                } else null
-                val miniPill = wideBar?.miniFrame ?: com.mochyy.mochymusic.ui.component.PhoneMiniPill
-
-                // the row the tabs take along the bottom: the wide bar's shrinks with a short screen
-                val navRowHeight = wideBar?.rowHeight ?: NavigationBarHeight
-                val navPadding = when {
-                    oceansTablet -> 0.dp
-                    slimNav && wideBar == null -> SlimNavBarHeight
-                    else -> navRowHeight
-                }
-
                 val playerBottomSheetState = rememberBottomSheetState(
                     dismissedBound = 0.dp,
-                    collapsedBound = if (wideBar != null) {
-                        // level with the tabs, in the same pill
-                        bottomInset + navPadding - wideBar.pillGap
-                    } else {
-                        bottomInset + navPadding + MiniPlayerHeight
-                    },
+                    collapsedBound = bottomInset + oceansDockHeight(oceansTablet, true),
                     expandedBound = maxHeight,
                 )
-
                 PlayerSystemBarsSync(playerBottomSheetState)
 
-                val sharedBarRow = wideBar != null
-                val playerAwareWindowInsets = remember(
-                    bottomInset,
-                    navRowHeight,
-                    playerBottomSheetState.isDismissed,
-                    sharedBarRow,
-                ) {
-                    var bottom = bottomInset + navRowHeight
-                    // in the wide bar the mini player shares the tabs' row, so it takes no room of its own
-                    if (!playerBottomSheetState.isDismissed && !sharedBarRow) bottom += MiniPlayerHeight
-                    windowsInsets
-                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
-                        .add(WindowInsets(top = AppBarHeight, bottom = bottom))
+                val dockHasTrack = playerConnection != null && !playerBottomSheetState.isDismissed
+                val dockHeight = oceansDockHeight(oceansTablet, dockHasTrack)
+                val playerAwareWindowInsets = remember(bottomInset, dockHeight) {
+                    windowsInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+                        .add(WindowInsets(top = AppBarHeight, bottom = bottomInset + dockHeight))
                 }
                 val topAppBarScrollBehavior = appBarScrollBehavior(
                     canScroll = {
@@ -1056,117 +1025,28 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                // Two quick taps on Search open its field, ready to type. (A hold used
-                                // to open song recognition, whose page is gone: it crashed the app.)
-                                val onSearchDoubleTap: () -> Unit = remember(navController) {
-                                    { navController.requestSearchFocus() }
+                                val showPlayerSheet by remember(playerBottomSheetState) {
+                                    derivedStateOf {
+                                        playerBottomSheetState.isExpandedOrExpanding || playerBottomSheetState.progress > 0.001f
+                                    }
                                 }
-
-                                val navBarTotalHeight = bottomInset + navRowHeight
-
-                                if (currentRoute != "wrapped" && currentRoute != "update") {
-
-                                    val detailAccent = LocalDetailAccentColor.current.value
-                                    val navScrimTint by androidx.compose.animation.animateColorAsState(
-                                        targetValue = detailAccent ?: Color.Black,
-                                        animationSpec = tween(500),
-                                        label = "navScrimTint"
-                                    )
-
-                                    Box {
-
-                                        if (!hideAppChrome.value) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomCenter)
-                                                .launchRise(order = 3)
-                                                .fillMaxWidth()
-                                                .height(bottomInset + navPadding + 40.dp)
-                                                // the tint fades over 500 ms, read it while drawing so the bar doesn't recompose
-                                                .drawBehind {
-                                                    val tint = navScrimTint
-                                                    drawRect(
-                                                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                            colors = listOf(
-                                                                Color.Transparent,
-                                                                tint.copy(alpha = 0.5f),
-                                                                tint.copy(alpha = 0.9f),
-                                                                tint
-                                                            )
-                                                        )
-                                                    )
-                                                }
-                                                .graphicsLayer {
-                                                    val progress = playerBottomSheetState.progress.coerceIn(0f, 1f)
-                                                    translationY = navBarTotalHeight.toPx() * progress
-                                                }
+                                if (currentRoute != "wrapped" && currentRoute != "update" && !hideAppChrome.value) {
+                                    if (showPlayerSheet) {
+                                        BottomSheetPlayer(
+                                            state = playerBottomSheetState,
+                                            navController = navController,
+                                            pureBlack = pureBlack,
                                         )
-
-                                        }
-
-                                        if (!hideAppChrome.value) {
-                                        // the bar slides away as the player opens, every piece of it together
-                                        val barMotion = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .launchRise(order = 3)
-                                            .height(bottomInset + navPadding)
-                                            .graphicsLayer {
-                                                val progress = playerBottomSheetState.progress.coerceIn(0f, 1f)
-                                                translationY = navBarTotalHeight.toPx() * progress
-                                                alpha = (1f - progress / 0.6f).coerceIn(0f, 1f)
-                                            }
-                                        // the wide pill shrinks onto the tabs while nothing is playing, read while laying out
-                                        val withPlayer = animateFloatAsState(
-                                            targetValue = if (playerBottomSheetState.isDismissed) 0f else 1f,
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
-                                            label = "wideBarWithPlayer",
+                                    } else {
+                                        OceansDock(
+                                            player = playerConnection,
+                                            wide = oceansTablet,
+                                            showPlayback = dockHasTrack,
+                                            screens = navigationItems,
+                                            selectedRoute = selectedTabRoute,
+                                            onSelect = { onNavItemClick(it, it.route == selectedTabRoute) },
+                                            onExpand = { playerBottomSheetState.expandSoft() },
                                         )
-                                        val withPlayerNow = remember(withPlayer) { { withPlayer.value } }
-
-                                        if (wideBar != null) {
-                                            com.mochyy.mochymusic.ui.component.WideBarBackground(
-                                                bar = wideBar,
-                                                withPlayer = withPlayerNow,
-                                                pureBlack = pureBlack,
-                                                modifier = barMotion.fillMaxWidth(),
-                                            )
-                                        }
-
-                                        CompositionLocalProvider(com.mochyy.mochymusic.ui.component.LocalMiniPillFrame provides miniPill) {
-                                            BottomSheetPlayer(
-                                                state = playerBottomSheetState,
-                                                navController = navController,
-                                                pureBlack = pureBlack,
-                                                modifier = Modifier.launchRise(order = 3),
-                                            )
-                                        }
-
-                                        if (wideBar != null) {
-                                            com.mochyy.mochymusic.ui.component.WideBarTabs(
-                                                bar = wideBar,
-                                                withPlayer = withPlayerNow,
-                                                navigationItems = navigationItems,
-                                                selectedTabRoute = selectedTabRoute,
-                                                onItemClick = onNavItemClick,
-                                                onSearchDoubleTap = onSearchDoubleTap,
-                                                modifier = barMotion.fillMaxWidth(),
-                                            )
-                                            com.mochyy.mochymusic.ui.component.WideBarExtras(
-                                                bar = wideBar,
-                                                withPlayer = withPlayerNow,
-                                                shown = !playerBottomSheetState.isDismissed,
-                                                modifier = barMotion.fillMaxWidth(),
-                                            )
-                                        } else if (!oceansTablet) {
-                                            OceansBottomNavigation(
-                                                screens = navigationItems,
-                                                selectedRoute = selectedTabRoute,
-                                                obscured = playerBottomSheetState.progress > 0.01f,
-                                                onSelect = { onNavItemClick(it, it.route == selectedTabRoute) },
-                                                modifier = barMotion,
-                                            )
-                                        }
-                                        }
                                     }
                                 }
                             },
@@ -1319,7 +1199,7 @@ class MainActivity : ComponentActivity() {
                                         (selectedTabRoute == Screens.Search.route || selectedTabRoute == Screens.Library.route)
                                     ) {
                                         OceansLyrics(
-                                            bottomInset = bottomInset + if (playerBottomSheetState.isDismissed) 0.dp else MiniPlayerHeight,
+                                            bottomInset = bottomInset + dockHeight,
                                             onExpand = { playerBottomSheetState.expandSoft() },
                                         )
                                     }
