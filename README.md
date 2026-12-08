@@ -2,6 +2,24 @@
 
 Oceans es un reproductor nativo en Kotlin, Jetpack Compose y Media3. El catálogo de Audius se consulta sin cuenta ni clave. La reproducción usa el endpoint de streaming y excluye pistas que el catálogo marca como restringidas. La demo «Pulso azul» incluye audio instrumental y letras LRC dentro de la aplicación.
 
+## Descargas de Oceans para Android
+
+Compilaciones de prueba (debug), de la más nueva a la más antigua. Si solo quieres probar la última, elige **v0.3.0**.
+
+| Versión | APK | Cambios y código correspondiente |
+| --- | --- | --- |
+| **v0.3.0** | [Descargar APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.3.0/Oceans-v0.3.0-arm64-debug.apk) | Nueva barra adaptable con progreso interactivo. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/v0.3.0) |
+| **v0.2.0 · Detalles de interfaz** | [Descargar APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.2.0-interface-details/Oceans-v0.2.0-interfaz-detalles-arm64-debug.apk) | Revisión del rediseño. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/ded598b1ef0379d46fec61bac30984258234a9e4) |
+| **v0.2.0 · Tablet** | [Descargar APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.2.0/Oceans-v0.2.0-arm64-debug.apk) | Primera compilación de v0.2.0 con interfaz para tablet. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/8852726fdd633c19025099097c53f4492b1b0c3a) |
+| **v0.1.1** | [Descargar APK](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.1.1/Oceans-0.1.1-debug.apk) | Búsqueda en Audius con filtros y mejoras a la cola. [Notas de versión](https://github.com/moreno1922009-rgb/Music-Project/releases/tag/v0.1.1) |
+| **v0.1.0** | [Descargar APK](https://github.com/moreno1922009-rgb/Music-Project/releases/download/v0.1.0/Oceans-debug.apk) | Primera compilación: modo invitado, Audius y demo sin conexión. [Notas de versión](https://github.com/moreno1922009-rgb/Music-Project/releases/tag/v0.1.0) |
+
+Las compilaciones v0.1.x requieren Android 8 o posterior. Las APK ARM64 v0.2.x y v0.3.0 requieren Android 7 o posterior. Las compilaciones de prueba no siempre comparten paquete o firma. Si Android pide desinstalar una versión anterior, ten en cuenta que desinstalar borra los datos locales de esa app.
+
+## Código de la versión inicial
+
+La documentación de compilación y licencia de abajo corresponde a `main`. Para cada APK de la serie v0.2.0 en adelante, usa el enlace a su código en la tabla.
+
 ## Compilación
 
 Requiere JDK 17, Gradle 8.10.2 y Android SDK 35. Define `ANDROID_HOME` con la ruta del SDK y ejecuta `gradle assembleDebug testDebugUnitTest lintDebug` desde este directorio. Gradle deja el APK en `app/build/outputs/apk/debug/app-debug.apk`.
