@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import com.mochyy.mochymusic.R
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -28,16 +31,30 @@ internal const val OceansAboutRoute = "oceans_about"
 
 @Composable
 internal fun OceansSettings(nav: NavController) {
-    OceanPage("Ajustes") {
-        item {
-            OceanRow("Modo invitado", "Tu biblioteca local está disponible sin una cuenta de Oceans.", showArtwork = true)
+    OceanPage("Ajustes", heading = {
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            OceanCover(null, Modifier.size(70.dp))
+            OceanWave(Modifier.fillMaxWidth().height(44.dp), amplitude = 0.22f)
+            Text("Ajustes", style = MaterialTheme.typography.headlineLarge)
         }
-        item { OceanRow("Apariencia", "Fondo, desenfoque, letras y movimiento", onClick = { nav.navigate(OceansAppearanceRoute) }) }
-        item { OceanRow("Audio Lab", "Ecualización, efectos, transiciones y USB", onClick = { nav.navigate("audio_lab") }) }
-        item { OceanRow("Reproducción", "Calidad, continuidad y controles", onClick = { nav.navigate(PlaybackSettingsRoute) }) }
-        item { OceanRow("Importar y sincronizar", "Trae y actualiza tus listas", onClick = { nav.navigate(ImportSyncRoute) }) }
-        item { OceanRow("Almacenamiento", "Caché, descargas y archivos", onClick = { nav.navigate(com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute) }) }
-        item { OceanRow("Acerca de", "Versión, código, licencia y créditos", onClick = { nav.navigate(OceansAboutRoute) }) }
+    }) {
+        item { OceanRow("Modo invitado", "Tu biblioteca local está disponible sin una cuenta de Oceans.", icon = R.drawable.person) }
+        item { OceansSettingsLink(R.drawable.palette, "Apariencia", "Fondo, desenfoque, letras y movimiento") { nav.navigate(OceansAppearanceRoute) } }
+        item { OceansSettingsLink(R.drawable.equalizer, "Audio Lab", "Ecualización, efectos y transiciones") { nav.navigate("audio_lab") } }
+        item { OceansSettingsLink(R.drawable.play, "Reproducción", "Calidad, continuidad y controles") { nav.navigate(PlaybackSettingsRoute) } }
+        item { OceansSettingsLink(R.drawable.speaker_apple, "Dispositivos y USB", "Salida de audio y Audio Pass") { nav.navigate("audio_pass") } }
+        item { OceansSettingsLink(R.drawable.sync, "Importar y sincronizar", "Trae y actualiza tus listas") { nav.navigate(ImportSyncRoute) } }
+        item { OceansSettingsLink(R.drawable.storage, "Almacenamiento", "Caché, descargas y archivos") {
+            nav.navigate(com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute)
+        } }
+        item { OceansSettingsLink(R.drawable.info, "Acerca de", "Versión, código, licencia y créditos") { nav.navigate(OceansAboutRoute) } }
+    }
+}
+
+@Composable
+private fun OceansSettingsLink(icon: Int, title: String, description: String, open: () -> Unit) {
+    OceanRow(title, description, onClick = open, icon = icon) {
+        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = OceanCyan, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -51,6 +68,7 @@ internal fun OceansAppearance(nav: NavController) {
     val (speed, setSpeed) = rememberPreference(AnimationSpeedKey, 1f)
     val (lyricStyle, setLyricStyle) = rememberEnumPreference(LyricsMotionStyleKey, LyricsMotionStyle.MOTION)
     val (floating, setFloating) = rememberFloatingLyricsSwitch()
+    val (showPrevious, setShowPrevious) = rememberPreference(OceansDockPreviousKey, false)
     OceanPage("Apariencia", back = { nav.navigateUp() }) {
         item { OceanToggle("Color de la portada", artworkTheme, setArtworkTheme, "Usar el color de la pista en el reproductor.") }
         item {
@@ -85,9 +103,8 @@ internal fun OceansAppearance(nav: NavController) {
                 { setLyricStyle(if (it) LyricsMotionStyle.MOTION else LyricsMotionStyle.PLAIN) })
         }
         item { OceanToggle("Reproductor flotante", floating, setFloating, "Requiere permiso para mostrarse sobre otras aplicaciones.") }
-        item { OceanRow("Minirreproductor y portada", "Estilos, fondo y elementos del reproductor", onClick = {
-            nav.navigate("customisation_settings")
-        }) }
+        item { OceanToggle("Botón anterior en teléfonos", showPrevious, setShowPrevious,
+            "Muestra el botón de pista anterior en el minirreproductor compacto.") }
     }
 }
 

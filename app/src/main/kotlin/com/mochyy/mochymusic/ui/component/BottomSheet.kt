@@ -248,7 +248,7 @@ fun BottomSheet(
                                 if (dragAmount < -3f && state.isCollapsed) {
                                     state.expandSoft()
                                     change.consume()
-                                } else if (dragAmount > 3f && state.isExpanded) {
+                                } else if (dragAmount > 3f && state.isExpanded && currentDragsWhenOpen()) {
                                     state.collapseSoft()
                                     change.consume()
                                 } else if (dragAmount > 3f && state.isCollapsed && onDismiss != null) {

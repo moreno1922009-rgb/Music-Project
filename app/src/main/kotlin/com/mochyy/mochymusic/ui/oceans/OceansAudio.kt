@@ -3,11 +3,20 @@ package com.mochyy.mochymusic.ui.oceans
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
@@ -18,6 +27,10 @@ import com.mochyy.mochymusic.constants.CrossmixMode
 import com.mochyy.mochymusic.constants.CrossmixModeKey
 import com.mochyy.mochymusic.constants.DefaultTransitionMode
 import com.mochyy.mochymusic.eq.EqPresets
+import com.mochyy.mochymusic.eq.ReverbPresets
+import com.mochyy.mochymusic.eq.audio.ResponseCurve
+import com.mochyy.mochymusic.constants.EnableElementBlurAnimatorKey
+import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.eq.audio.ReplayGainMode
 import com.mochyy.mochymusic.playback.audio.AudioOutputs
 import com.mochyy.mochymusic.utils.rememberEnumPreference
@@ -42,74 +55,129 @@ internal fun OceansAudioLab(
     val outputs = LocalPlayerConnection.current?.service?.audioOutputs
     val devices by remember(outputs) { outputs?.devices ?: flowOf(emptyList<AudioOutputs.Device>()) }.collectAsState(initial = emptyList())
     val route = devices.firstOrNull { it.isActive }
-    val waves by animateFloatAsState(
-        if (eightD.enabled) 0.19f + eightD.rotationSpeedHz / 5 else 0.07f,
-        animationSpec = tween(240), label = "ocean-8d-preview",
-    )
+    val (motion) = rememberPreference(EnableElementBlurAnimatorKey, true)
+    val wide = isOceansTablet()
+    val eightDCard: @Composable () -> Unit = {
+        OceanEffectCard("Audio 8D", eightD.enabled, { on -> vm.updateEightD { it.copy(enabled = on) } }) {
+            val angle by animateFloatAsState(eightD.rotationSpeedHz, tween(if (motion) 240 else 0), label = "8d-preview")
+            Canvas(Modifier.fillMaxWidth().height(76.dp)) {
+                val radius = size.minDimension * 0.37f
+                drawCircle(OceanCyan.copy(alpha = 0.15f), radius)
+                drawCircle(OceanCyan.copy(alpha = 0.6f), radius, style = Stroke(1.dp.toPx()))
+                drawCircle(OceanCyan.copy(alpha = 0.35f), radius * 0.6f, style = Stroke(1.dp.toPx()))
+                val radians = angle * 12f
+                drawCircle(OceanCyan, 4.dp.toPx(), Offset(center.x + cos(radians) * radius, center.y - sin(radians) * radius))
+            }
+            Text("Vista ilustrativa del giro", style = MaterialTheme.typography.labelSmall)
+            OceanEffectSlider("Giro · ${"%.2f".format(eightD.rotationSpeedHz)} Hz", eightD.rotationSpeedHz,
+                eightD.enabled, 0.05f..0.5f) { speed -> vm.updateEightD { it.copy(rotationSpeedHz = speed) } }
+            OceanEffectSlider("Profundidad · ${(eightD.depth * 100).toInt()} %", eightD.depth, eightD.enabled) { depth ->
+                vm.updateEightD { it.copy(depth = depth) }
+            }
+        }
+    }
+    val spatialCard: @Composable () -> Unit = {
+        OceanEffectCard("Audio espacial", spatial.enabled, { on -> vm.updateSpatial { it.copy(enabled = on) } }) {
+            val spread by animateFloatAsState(spatial.amount.coerceIn(0f, 1f), tween(if (motion) 240 else 0), label = "spatial-preview")
+            Canvas(Modifier.fillMaxWidth().height(76.dp)) {
+                val radius = size.minDimension * 0.15f
+                drawCircle(OceanCyan.copy(alpha = 0.22f), radius * 1.9f)
+                repeat(3) { i ->
+                    val distance = radius * (1f + spread * 2f + i * 0.75f)
+                    drawCircle(OceanCyan.copy(alpha = 0.57f - i * 0.14f), distance, style = Stroke(1.dp.toPx()))
+                }
+                drawCircle(OceanCyan, radius)
+            }
+            Text("Procesamiento para auriculares", style = MaterialTheme.typography.labelSmall)
+            OceanEffectSlider("Amplitud · ${(spatial.amount * 100).toInt()} %", spatial.amount, spatial.enabled) { amount ->
+                vm.updateSpatial { it.copy(amount = amount) }
+            }
+            OceanToggle("Envolvente simulado", spatial.surround, { on -> vm.updateSpatial { it.copy(surround = on) } })
+        }
+    }
+    val reverbCard: @Composable () -> Unit = {
+        OceanEffectCard("Reverberación", reverb.enabled, { on -> vm.updateReverb { it.copy(enabled = on) } }) {
+            val reverbWave by animateFloatAsState(reverb.mix, tween(if (motion) 240 else 0), label = "reverb-preview")
+            OceanWave(Modifier.fillMaxWidth().height(60.dp), amplitude = reverbWave * 0.22f)
+            OceanPresetMenu(ReverbPresets.All.firstOrNull { it.id == reverb.presetId }?.name ?: "Sala personalizada",
+                ReverbPresets.All.map { it.id to it.name }) { id ->
+                ReverbPresets.All.firstOrNull { it.id == id }?.let { preset -> vm.updateReverb { it.withPreset(preset) } }
+            }
+            OceanEffectSlider("Mezcla · ${(reverb.mix * 100).toInt()} %", reverb.mix, reverb.enabled) { amount ->
+                vm.updateReverb { it.copy(mix = amount, presetId = null) }
+            }
+            OceanEffectSlider("Tamaño de sala · ${(reverb.roomSize * 100).toInt()} %", reverb.roomSize, reverb.enabled) { amount ->
+                vm.updateReverb { it.copy(roomSize = amount, presetId = null) }
+            }
+        }
+    }
+    val mixerCard: @Composable () -> Unit = {
+        OceanEffectCard("Mezclador", mixerState.enabled, mixer.store::setEnabled) {
+            Text("Canales, envíos y efectos", style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { nav.navigate("audio_mixer") }) { Text("Abrir mezclador") }
+            OceanToggle("Mono", spatial.mono, { on -> vm.updateSpatial { it.copy(mono = on) } })
+        }
+    }
 
     OceanPage("Audio Lab", "Procesamiento de audio y salida", back = { nav.navigateUp() }) {
         item {
-            OceanRow("Salida de audio", route?.name?.takeIf { it.isNotBlank() } ?: "Gestionada por Android",
-                onClick = { nav.navigate("audio_pass") })
-            Text("Los modos directos USB pueden omitir efectos.", style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(vertical = 8.dp))
-        }
-        item { OceanSection("Ecualizador") }
-        item { OceanToggle("Ecualizador", eq.enabled, vm::setEnabled) }
-        item {
-            val gains = eq.nodes.filter { it.enabled }.sortedBy { it.frequency }.map { it.gain.toFloat() }
-            Canvas(Modifier.fillMaxWidth().height(60.dp)) {
-                if (gains.size > 1) {
-                    val curve = Path()
-                    gains.forEachIndexed { i, gain ->
-                        val x = size.width * i / (gains.size - 1)
-                        val y = size.height * (0.5f - gain.coerceIn(-12f, 12f) / 30f)
-                        if (i == 0) curve.moveTo(x, y) else curve.lineTo(x, y)
-                    }
-                    drawPath(curve, OceanCyan, style = Stroke(2.dp.toPx()))
-                }
-            }
-            Text("Ganancia por banda", style = MaterialTheme.typography.bodySmall)
-        }
-        item {
             val saved by vm.presets.collectAsState()
-            var choosing by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick = { choosing = true }) { Text("Elegir preset") }
-                DropdownMenu(choosing, { choosing = false }) {
-                    val presets = EqPresets.BuiltIn.map { it.id to it.name } + saved.map { it.id to it.name }
-                    presets.forEach { (id, name) ->
-                        DropdownMenuItem(text = { Text(name) }, onClick = {
-                            choosing = false
-                            vm.applyPreset(id)
-                        })
-                    }
+            val presets = EqPresets.BuiltIn.map { it.id to it.name } + saved.map { it.id to it.name }
+            OceanEffectCard("Ecualizador", eq.enabled, vm::setEnabled) {
+                val curve = remember(eq.nodes) {
+                    ResponseCurve(ResponseCurve.logSpaced(96)).response(eq.nodes)
                 }
+                Canvas(Modifier.fillMaxWidth().height(if (wide) 145.dp else 100.dp)) {
+                    repeat(5) { i ->
+                        val y = size.height * i / 4f
+                        drawLine(OceanCyan.copy(alpha = if (i == 2) 0.4f else 0.14f),
+                            Offset(0f, y), Offset(size.width, y))
+                    }
+                    repeat(9) { i ->
+                        val x = size.width * i / 8f
+                        drawLine(OceanCyan.copy(alpha = 0.14f), Offset(x, 0f), Offset(x, size.height))
+                    }
+                    val path = Path()
+                    curve.forEachIndexed { index, db ->
+                        val x = size.width * index / (curve.size - 1)
+                        val y = size.height * (0.5f - db.coerceIn(-12.0, 12.0).toFloat() / 24f)
+                        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(path, OceanCyan.copy(alpha = if (eq.enabled) 1f else 0.45f), style = Stroke(2.dp.toPx()))
+                    path.lineTo(size.width, size.height)
+                    path.lineTo(0f, size.height)
+                    path.close()
+                    drawPath(path, Brush.verticalGradient(listOf(OceanCyan.copy(alpha = 0.22f), Color.Transparent)))
+                }
+                Text("20 Hz – 20 kHz · Curva de bandas (±12 dB)", style = MaterialTheme.typography.labelSmall)
+                OceanPresetMenu(presets.firstOrNull { it.first == eq.presetId }?.second ?: "Preset personalizado", presets, vm::applyPreset)
+                TextButton(onClick = { nav.navigate("equalizer") }) { Text("Editar bandas y AutoEQ") }
             }
         }
-        item { OceanRow("Editar bandas y presets", "Curvas, preamplificación y AutoEQ", onClick = { nav.navigate("equalizer") }) }
         item { OceanSection("Espacio y mezcla") }
-        item { OceanToggle("Audio espacial", spatial.enabled, { on -> vm.updateSpatial { it.copy(enabled = on) } }) }
+        item { OceanEffectPair(wide, eightDCard, spatialCard) }
+        item { OceanEffectPair(wide, reverbCard, mixerCard) }
         item { OceanToggle("3D Sims", stage.enabled, { on -> vm.updateStage { it.copy(enabled = on) } }, "Escena virtual") }
-        item { OceanToggle("8D", eightD.enabled, { on -> vm.updateEightD { it.copy(enabled = on) } }, "Giro entre canales") }
-        if (eightD.enabled) item {
-            OceanWave(Modifier.fillMaxWidth().height(64.dp), amplitude = waves)
-            Text("Vista ilustrativa del giro", style = MaterialTheme.typography.bodySmall)
-            Text("Frecuencia de giro · ${"%.2f".format(eightD.rotationSpeedHz)} Hz")
-            Slider(eightD.rotationSpeedHz, { speed -> vm.updateEightD { it.copy(rotationSpeedHz = speed) } },
-                valueRange = 0.05f..0.5f)
-        }
-        item { OceanToggle("Reverberación", reverb.enabled, { on -> vm.updateReverb { it.copy(enabled = on) } }) }
-        if (reverb.enabled) item {
-            Text("Mezcla de reverberación · ${(reverb.mix * 100).toInt()} %")
-            Slider(reverb.mix, { amount -> vm.updateReverb { it.copy(mix = amount, presetId = null) } })
-        }
-        item { OceanToggle("Mono", spatial.mono, { on -> vm.updateSpatial { it.copy(mono = on) } }) }
-        item { OceanToggle("Sonoridad", loudness.enabled, { on -> vm.updateLoudness { it.copy(enabled = on) } }) }
         item { OceanRow("Sala 3D", "Posición y espacio de escucha", onClick = { nav.navigate("audio_stage") }) }
-        item { OceanToggle("Activar mezclador", mixerState.enabled, mixer.store::setEnabled) }
-        item { OceanRow("Mezclador", "Canales, envíos y efectos", onClick = { nav.navigate("audio_mixer") }) }
-        item { OceanRow("Parámetros y perfiles de efectos", onClick = { nav.navigate("audio_fx") }) }
+        item { OceanToggle("Sonoridad", loudness.enabled, { on -> vm.updateLoudness { it.copy(enabled = on) } }) }
+        item {
+            val profiles by vm.fxPresets.collectAsState()
+            var save by remember { mutableStateOf(false) }
+            var name by remember { mutableStateOf("") }
+            OceanRow("Perfiles de efectos", "Guardar o recuperar velocidad y efectos", onClick = { nav.navigate("audio_fx") })
+            if (profiles.isNotEmpty()) OceanPresetMenu("Cargar perfil", profiles.map { it.id to it.name }, vm::applyFxPreset)
+            OutlinedButton(onClick = { name = ""; save = true }) { Text("Guardar perfil") }
+            if (save) AlertDialog(
+                onDismissRequest = { save = false },
+                title = { Text("Guardar perfil de efectos") },
+                text = { OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true) },
+                confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+                    vm.saveFxPreset(name.trim())
+                    save = false
+                }) { Text("Guardar") } },
+                dismissButton = { TextButton(onClick = { save = false }) { Text("Cancelar") } },
+            )
+        }
         item { OceanSection("Dinámica y transiciones") }
         item {
             OceanToggle("Normalización por álbum", normalize.replayGainMode == ReplayGainMode.Album,
@@ -140,6 +208,78 @@ internal fun OceansAudioLab(
         }
         item { OceanRow("Ajustar transiciones", "Duración, continuidad y curvas", onClick = { nav.navigate("crossmix_settings") }) }
         item { OceanRow("Calidad de audio", onClick = { nav.navigate("audio_quality") }) }
-        item { OceanRow("Audio Pass y USB", "Dispositivos y modos de salida", onClick = { nav.navigate("audio_pass") }) }
+        item {
+            val outputLabel = route?.name?.takeIf { it.isNotBlank() } ?: when (route?.kind) {
+                AudioOutputs.Kind.PHONE -> "Altavoces del dispositivo"
+                AudioOutputs.Kind.WIRED -> "Audífonos con cable"
+                AudioOutputs.Kind.USB -> "Dispositivo USB"
+                AudioOutputs.Kind.BLUETOOTH -> "Dispositivo Bluetooth"
+                AudioOutputs.Kind.HDMI -> "Salida HDMI"
+                null -> "Gestionada por Android"
+            }
+            OceanRow("Salida de audio y USB", outputLabel, onClick = { nav.navigate("audio_pass") })
+            Text("Los modos directos USB pueden omitir efectos.", style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(vertical = 8.dp))
+        }
     }
+}
+
+
+@Composable
+private fun OceanEffectCard(
+    title: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(OceanPanel, OceanNavy)), shape)
+            .border(1.dp, OceanCyan.copy(alpha = if (checked) 0.4f else 0.18f), shape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = OceanCyan,
+                checkedThumbColor = OceanNavy))
+        }
+        content()
+    }
+}
+
+@Composable
+private fun OceanEffectPair(wide: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    if (wide) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) { first() }
+        Column(Modifier.weight(1f)) { second() }
+    } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        first()
+        second()
+    }
+}
+
+@Composable
+private fun OceanPresetMenu(label: String, options: List<Pair<String, String>>, choose: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text(label) }
+        DropdownMenu(open, { open = false }, containerColor = OceanPanel) {
+            options.forEach { (id, name) ->
+                DropdownMenuItem(text = { Text(name) }, onClick = {
+                    open = false
+                    choose(id)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun OceanEffectSlider(
+    label: String, value: Float, enabled: Boolean, range: ClosedFloatingPointRange<Float> = 0f..1f,
+    onChange: (Float) -> Unit,
+) {
+    Text(label, style = MaterialTheme.typography.labelMedium)
+    Slider(value.coerceIn(range), onChange, enabled = enabled, valueRange = range,
+        colors = SliderDefaults.colors(thumbColor = OceanCyan, activeTrackColor = OceanCyan))
 }

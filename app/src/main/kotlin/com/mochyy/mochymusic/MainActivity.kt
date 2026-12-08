@@ -195,7 +195,7 @@ import com.mochyy.mochymusic.ui.component.BottomSheetState
 import com.mochyy.mochymusic.ui.component.rememberBottomSheetState
 import com.mochyy.mochymusic.ui.component.shimmer.ShimmerTheme
 import com.mochyy.mochymusic.ui.menu.YouTubeSongMenu
-import com.mochyy.mochymusic.ui.player.BottomSheetPlayer
+import com.mochyy.mochymusic.ui.oceans.OceansPlayer
 import com.mochyy.mochymusic.ui.screens.Screens
 import com.mochyy.mochymusic.ui.screens.search.requestSearchFocus
 import com.mochyy.mochymusic.ui.screens.search.searchRoute
@@ -1032,11 +1032,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 if (currentRoute != "wrapped" && currentRoute != "update" && !hideAppChrome.value) {
                                     if (showPlayerSheet) {
-                                        BottomSheetPlayer(
-                                            state = playerBottomSheetState,
-                                            navController = navController,
-                                            pureBlack = pureBlack,
-                                        )
+                                        OceansPlayer(playerBottomSheetState, navController)
                                     } else {
                                         OceansDock(
                                             player = playerConnection,

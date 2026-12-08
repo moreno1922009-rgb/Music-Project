@@ -29,12 +29,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.playback.PlayerConnection
 import com.mochyy.mochymusic.ui.player.models.TrackInfo
 import com.mochyy.mochymusic.ui.player.models.TransportState
 import com.mochyy.mochymusic.ui.screens.Screens
+import com.mochyy.mochymusic.utils.rememberPreference
 import kotlin.math.sin
+
+internal val OceansDockPreviousKey = booleanPreferencesKey("oceans_dock_previous")
 
 internal fun oceansDockHeight(wide: Boolean, hasTrack: Boolean) = when {
     wide && hasTrack -> 100.dp
@@ -55,6 +59,7 @@ internal fun OceansDock(
     modifier: Modifier = Modifier,
 ) {
     if (wide && !showPlayback) return
+    val (showPrevious) = rememberPreference(OceansDockPreviousKey, false)
     val frame = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     Column(
         modifier.fillMaxWidth().clip(frame)
@@ -74,7 +79,7 @@ internal fun OceansDock(
                 if (wide) DockButton(R.drawable.shuffle, "Aleatorio", {
                     player.player.shuffleModeEnabled = !transport.shuffleModeEnabled
                 }, tint = if (transport.shuffleModeEnabled) OceanCyan else Color.White)
-                if (wide) DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious,
+                if (wide || showPrevious) DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious,
                     enabled = transport.canSkipPrevious)
                 DockPlayPause(transport, player::togglePlayPause)
                 DockButton(R.drawable.skip_next, "Siguiente", player::seekToNext, enabled = transport.canSkipNext)
@@ -128,7 +133,7 @@ private fun DockTrack(track: TrackInfo, onExpand: () -> Unit, modifier: Modifier
 }
 
 @Composable
-private fun DockPlayPause(transport: TransportState, onClick: () -> Unit) {
+internal fun DockPlayPause(transport: TransportState, onClick: () -> Unit) {
     IconButton(onClick, modifier = Modifier.size(48.dp)) {
         Box(Modifier.size(42.dp).background(OceanCyan, CircleShape), contentAlignment = Alignment.Center) {
             Icon(painterResource(if (transport.isPlaying) R.drawable.pause else R.drawable.play),
@@ -138,7 +143,7 @@ private fun DockPlayPause(transport: TransportState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DockButton(icon: Int, label: String, onClick: () -> Unit, enabled: Boolean = true, tint: Color = Color.White) {
+internal fun DockButton(icon: Int, label: String, onClick: () -> Unit, enabled: Boolean = true, tint: Color = Color.White) {
     IconButton(onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
         Icon(painterResource(icon), label, tint = tint.copy(alpha = if (enabled) 1f else 0.35f),
             modifier = Modifier.size(21.dp))
@@ -164,7 +169,7 @@ private fun DockTab(screen: Screens, active: Boolean, onSelect: () -> Unit, modi
 }
 
 @Composable
-private fun OceansWaveProgress(player: PlayerConnection, mediaId: String) {
+internal fun OceansWaveProgress(player: PlayerConnection, mediaId: String) {
     val progress by player.progressState.collectAsState()
     var pending by remember(mediaId) { mutableStateOf<Float?>(null) }
     val duration = progress.duration

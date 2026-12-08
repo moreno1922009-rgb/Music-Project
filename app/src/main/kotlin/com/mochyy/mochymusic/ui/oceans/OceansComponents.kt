@@ -3,6 +3,7 @@ package com.mochyy.mochymusic.ui.oceans
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,6 +36,7 @@ internal fun OceanPage(
     title: String,
     subtitle: String? = null,
     back: (() -> Unit)? = null,
+    heading: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
@@ -52,7 +54,8 @@ internal fun OceanPage(
         item(key = "oceans_heading") {
             Column {
                 if (back != null) TextButton(onClick = back) { Text("Volver") }
-                Text(title, style = MaterialTheme.typography.headlineLarge)
+                if (heading != null) heading()
+                else Text(title, style = MaterialTheme.typography.headlineLarge)
                 if (subtitle != null) {
                     Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
@@ -70,16 +73,21 @@ internal fun OceanRow(
     artwork: Any? = null,
     showArtwork: Boolean = false,
     onClick: (() -> Unit)? = null,
+    icon: Int? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(16.dp)
     Row(
-        modifier = Modifier.fillMaxWidth().clip(shape).background(OceanPanel)
+        modifier = Modifier.fillMaxWidth().clip(shape).background(OceanPanel).border(1.dp, Color(0xFF1B3957), shape)
             .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
             .heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (icon != null) Box(Modifier.size(44.dp).background(OceanNavy, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, tint = OceanCyan, modifier = Modifier.size(23.dp))
+        }
         if (showArtwork) OceanCover(artwork, Modifier.size(48.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
