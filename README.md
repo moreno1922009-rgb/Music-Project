@@ -2,6 +2,19 @@
 
 Oceans es un reproductor nativo en Kotlin, Jetpack Compose y Media3. El catálogo de Audius se consulta sin cuenta ni clave. La reproducción usa el endpoint de streaming y excluye pistas que el catálogo marca como restringidas. La demo «Pulso azul» incluye audio instrumental y letras LRC dentro de la aplicación.
 
+## Oceans para Linux Mint XFCE
+
+**Oceans Desktop 0.1.0** ejecuta la edición de escritorio directamente en Linux con GTK y GStreamer. Incluye búsqueda y reproducción de Audius y la demo «Pulso azul».
+
+- [Descargar instalador .deb](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/desktop/v0.1.0/oceans-desktop_0.1.0_all.deb)
+- [Código fuente e instrucciones](https://github.com/moreno1922009-rgb/Music-Project/tree/oceans/desktop/v0.1.0)
+
+```sh
+sudo apt install ./oceans-desktop_0.1.0_all.deb
+```
+
+Abre Oceans desde **Multimedia** después de instalar.
+
 ## Descargas de Oceans para Android
 
 Compilaciones de prueba (debug), de la más nueva a la más antigua. Si solo quieres probar la última, elige **v0.4.0 beta.1**.
