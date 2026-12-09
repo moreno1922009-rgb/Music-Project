@@ -70,7 +70,7 @@ internal fun OceansDock(
     val (showPrevious) = rememberPreference(OceansDockPreviousKey, false)
     val frame = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     Box(modifier.fillMaxWidth().clip(frame)) {
-        OceansNavigationGlass(Modifier.matchParentSize())
+        OceansNavigationGlass(Modifier.matchParentSize(), sampleBackdrop = true)
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         if (showPlayback && player != null) {
             val track by player.uiState.trackInfo.collectAsState()
@@ -206,8 +206,8 @@ internal fun oceansNavigationMillis(): Int {
 }
 
 @Composable
-internal fun OceansNavigationGlass(modifier: Modifier) {
-    val glass = LocalGlassState.current
+internal fun OceansNavigationGlass(modifier: Modifier, sampleBackdrop: Boolean) {
+    val glass = if (sampleBackdrop) LocalGlassState.current else null
     Box(modifier.background(OceanNavy)) {
         if (glass != null) {
             GlassPillBackground(glass, blurRadius = { 24f }, tint = OceanNavy.copy(alpha = 0.76f),

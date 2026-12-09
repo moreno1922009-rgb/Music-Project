@@ -55,7 +55,8 @@ internal fun OceansRail(
     onSelect: (Screens) -> Unit,
 ) {
     Box(Modifier.width(148.dp).fillMaxHeight()) {
-        OceansNavigationGlass(Modifier.matchParentSize())
+        // The rail is recorded into glassRoot. Sampling that root here creates a RenderNode cycle.
+        OceansNavigationGlass(Modifier.matchParentSize(), sampleBackdrop = false)
         Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 30.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
