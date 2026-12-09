@@ -2,6 +2,11 @@ package com.mochyy.mochymusic.ui.oceans
 
 import android.util.Patterns
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,6 +41,8 @@ internal fun OceansAccount(
     }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember(vm.page) { mutableStateOf("") }
+    var passwordVisible by remember(vm.page) { mutableStateOf(false) }
+    var googleNotice by remember(vm.page) { mutableStateOf(false) }
     var code by remember(vm.page) { mutableStateOf("") }
     val title = when (vm.page) {
         Page.SignIn -> "Iniciar sesión"
@@ -49,11 +56,17 @@ internal fun OceansAccount(
         "Cuenta Oceans",
         back = if (firstLaunch) null else ({ nav.navigateUp() }),
         heading = {
-            Column {
-                OceanCover(null, Modifier.size(64.dp))
-                OceanWave(Modifier.fillMaxWidth().height(44.dp))
-                Text(if (firstLaunch) "Bienvenido a Oceans" else "Cuenta Oceans", style = MaterialTheme.typography.headlineLarge)
-                if (firstLaunch) Text("Inicia sesión para acceder a tu Pase Oceans o entra como invitado.")
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OceanCover(null, Modifier.size(68.dp))
+                OceanWave(Modifier.widthIn(max = 320.dp).fillMaxWidth().height(28.dp))
+                Text(if (firstLaunch) "Bienvenido a Oceans" else "Cuenta Oceans",
+                    style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text("Tu música, a tu manera.", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         },
     ) {
@@ -81,37 +94,93 @@ internal fun OceansAccount(
                 val withEmail = vm.page != Page.Reset && vm.page != Page.AwaitRecovery
                 val minPassword = if (vm.page == Page.SignIn) 1 else 8
                 val validEmail = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
-                Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OceanSection(title)
-                    if (withEmail) OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), enabled = !vm.busy,
-                        label = { Text("Correo electrónico") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                    if (withCode) OutlinedTextField(code, { code = it.filter { digit -> digit in '0'..'9' }.take(10) },
-                        Modifier.fillMaxWidth(), enabled = !vm.busy, label = { Text("Código del correo (si aparece)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    if (withPassword) OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(),
-                        enabled = !vm.busy, label = { Text(if (vm.page == Page.Reset) "Contraseña nueva" else "Contraseña") },
-                        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        visualTransformation = PasswordVisualTransformation())
-                    if (vm.page != Page.AwaitRecovery) Button(onClick = { vm.submit(email, password, code) },
-                        enabled = !vm.busy && (!withEmail || validEmail) && (!withCode || code.length >= 6) &&
-                            (!withPassword || password.length >= minPassword)) {
-                        Text(title)
-                    }
-                    if (vm.page == Page.SignIn) {
-                        TextButton(onClick = { vm.show(Page.Register) }, enabled = !vm.busy) { Text("Crear cuenta") }
-                        TextButton(onClick = { vm.show(Page.Recover) }, enabled = !vm.busy) { Text("Olvidé la contraseña") }
-                        TextButton(onClick = { vm.show(Page.Confirm) }, enabled = !vm.busy) { Text("Ya tengo un código") }
-                    } else {
-                        if (vm.page == Page.Confirm) {
-                            TextButton(onClick = { vm.show(Page.SignIn) }, enabled = !vm.busy) { Text("Ya confirmé mi correo") }
-                            TextButton(onClick = { vm.resend(email) }, enabled = !vm.busy && validEmail) { Text("Reenviar confirmación") }
+                val fieldShape = RoundedCornerShape(16.dp)
+                val buttonShape = RoundedCornerShape(50)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Surface(
+                        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = OceanPanel.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, OceanCyan.copy(alpha = 0.18f)),
+                    ) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(title, style = MaterialTheme.typography.titleLarge, color = OceanCyan)
+                            if (vm.page == Page.SignIn) Text(
+                                "Accede a tu cuenta y a tu Pase Oceans.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (withEmail) OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(),
+                                enabled = !vm.busy, label = { Text("Correo electrónico") }, singleLine = true,
+                                shape = fieldShape, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                            if (withCode) OutlinedTextField(code, { code = it.filter { digit -> digit in '0'..'9' }.take(10) },
+                                Modifier.fillMaxWidth(), enabled = !vm.busy, label = { Text("Código del correo (si aparece)") },
+                                singleLine = true, shape = fieldShape,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            if (withPassword) OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(),
+                                enabled = !vm.busy, label = { Text(if (vm.page == Page.Reset) "Contraseña nueva" else "Contraseña") },
+                                singleLine = true, shape = fieldShape,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    TextButton(onClick = { passwordVisible = !passwordVisible }, enabled = !vm.busy) {
+                                        Text(if (passwordVisible) "Ocultar" else "Ver", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                })
+                            if (vm.page == Page.SignIn) {
+                                TextButton(onClick = { vm.show(Page.Recover) }, enabled = !vm.busy,
+                                    modifier = Modifier.align(Alignment.End)) { Text("Olvidé mi contraseña") }
+                            }
+                            if (vm.page != Page.AwaitRecovery) Button(
+                                onClick = { passwordVisible = false; vm.submit(email, password, code) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                                shape = buttonShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = OceanCyan, contentColor = OceanNavy),
+                                enabled = !vm.busy && (!withEmail || validEmail) && (!withCode || code.length >= 6) &&
+                                    (!withPassword || password.length >= minPassword),
+                            ) { Text(title, style = MaterialTheme.typography.titleSmall) }
+                            if (vm.page == Page.SignIn) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    HorizontalDivider(Modifier.weight(1f), color = OceanCyan.copy(alpha = 0.2f))
+                                    Text("o continúa con", style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    HorizontalDivider(Modifier.weight(1f), color = OceanCyan.copy(alpha = 0.2f))
+                                }
+                                OutlinedButton(
+                                    onClick = { googleNotice = true }, enabled = !vm.busy,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = buttonShape,
+                                    border = BorderStroke(1.dp, OceanCyan.copy(alpha = 0.45f)),
+                                ) {
+                                    Text("G", style = MaterialTheme.typography.titleLarge, color = OceanCyan)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("Continuar con Google", color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                if (googleNotice) Text("El acceso con Google estará disponible próximamente.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                HorizontalDivider(color = OceanCyan.copy(alpha = 0.15f))
+                                Text("¿No tienes una cuenta?", modifier = Modifier.align(Alignment.CenterHorizontally),
+                                    style = MaterialTheme.typography.bodyMedium)
+                                OutlinedButton(onClick = { vm.show(Page.Register) }, enabled = !vm.busy,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = buttonShape,
+                                    border = BorderStroke(1.dp, OceanCyan.copy(alpha = 0.45f))) { Text("Crear cuenta") }
+                                TextButton(onClick = { vm.show(Page.Confirm) }, enabled = !vm.busy,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Ya tengo un código") }
+                            } else {
+                                if (vm.page == Page.Confirm) {
+                                    TextButton(onClick = { vm.show(Page.SignIn) }, enabled = !vm.busy) { Text("Ya confirmé mi correo") }
+                                    TextButton(onClick = { vm.resend(email) }, enabled = !vm.busy && validEmail) { Text("Reenviar confirmación") }
+                                }
+                                if (vm.page == Page.AwaitRecovery) TextButton(onClick = { vm.show(Page.Recover) },
+                                    enabled = !vm.busy) { Text("Pedir un enlace nuevo") }
+                                if (vm.page != Page.Confirm) TextButton(onClick = { vm.show(Page.SignIn) },
+                                    enabled = !vm.busy) { Text("Volver a iniciar sesión") }
+                            }
                         }
-                        if (vm.page == Page.AwaitRecovery) TextButton(onClick = { vm.show(Page.Recover) },
-                            enabled = !vm.busy) { Text("Pedir un enlace nuevo") }
-                        if (vm.page != Page.Confirm) TextButton(onClick = { vm.show(Page.SignIn) }, enabled = !vm.busy) { Text("Volver a iniciar sesión") }
                     }
-                    TextButton(onClick = { nav.navigateUp() }) { Text("Seguir como invitado") }
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { nav.navigateUp() }, enabled = !vm.busy) { Text("Seguir como invitado") }
                 }
             }
         }
