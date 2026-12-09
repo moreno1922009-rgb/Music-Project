@@ -1,0 +1,18 @@
+window { background-color: #061226; color: #eef7ff; }
+.hero { color: #f6fbff; font-size: 32px; font-weight: 800; }
+.title { color: #eef7ff; font-weight: 700; }
+.muted { color: #abc4d7; font-size: 12px; }
+.wave { color: #4debf3; }
+entry, button, list { background: #102944; color: #edf8ff; border: 1px solid #24506e; border-radius: 12px; }
+entry { padding: 8px 12px; }
+button { padding: 7px 14px; font-weight: 700; text-shadow: none; box-shadow: none; }
+button:hover, row:hover { background: #183c5e; }
+button:disabled { color: #879bac; background: #102139; }
+button.accent { background: #48dae8; color: #041726; border-color: #78f4ff; }
+button.accent:hover { background: #82edf4; }
+button.accent:disabled { background: #233b52; color: #9eb8ca; border-color: #32516b; }
+row { border-bottom: 1px solid #1e3c55; border-radius: 10px; }
+.player { background-image: linear-gradient(135deg, #173b57, #0c1c34); border-radius: 18px; border: 1px solid #346585; padding: 14px; }
+scale trough { background: #254863; border: none; min-height: 6px; }
+scale highlight { background: #51e4eb; }
+scale slider { background: #e3fbff; border: 1px solid #60d9e5; }
