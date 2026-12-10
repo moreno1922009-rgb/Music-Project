@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -74,7 +75,7 @@ internal fun OceanRow(
     icon: Int? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier.fillMaxWidth().clip(shape)
             .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
@@ -101,12 +102,12 @@ internal fun OceanRow(
 @Composable
 internal fun OceanCover(art: Any?, modifier: Modifier) {
     val frame = modifier.clip(RoundedCornerShape(10.dp)).background(OceanPanel)
-    if (art == null) {
-        Image(painterResource(R.drawable.oceans_launcher), contentDescription = null, modifier = frame)
+    if (art == null || (art is String && art.isBlank())) {
+        Box(frame, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.music_note), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
     } else {
         AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = frame,
-            placeholder = painterResource(R.drawable.oceans_launcher),
-            error = painterResource(R.drawable.oceans_launcher))
+            placeholder = painterResource(R.drawable.music_note),
+            error = painterResource(R.drawable.music_note))
     }
 }
 

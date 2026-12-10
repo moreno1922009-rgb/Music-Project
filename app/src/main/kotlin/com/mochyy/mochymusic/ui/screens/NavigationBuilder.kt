@@ -234,7 +234,9 @@ fun NavGraphBuilder.navigationBuilder(
 
         CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
             val account: com.mochyy.mochymusic.account.OceansAccountViewModel = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner)
-            OceansHome(navController, account)
+            val homeModel: HomeViewModel = hiltViewModel(activity as androidx.lifecycle.ViewModelStoreOwner)
+            val tasteModel: OceansTasteFeedState = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner)
+            OceansHome(navController, account, homeModel, tasteModel)
         }
     }
 
@@ -272,7 +274,10 @@ fun NavGraphBuilder.navigationBuilder(
         ComingSoonScreen(navController = navController, sectionTitle = sectionTitle)
     }
 
-    coverSourceComposable(Screens.Search.route) { OceansSearch(navController) }
+    coverSourceComposable(Screens.Search.route) {
+        val account: com.mochyy.mochymusic.account.OceansAccountViewModel = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner)
+        OceansSearch(navController, account)
+    }
 
     composable(
         route = "library",
@@ -663,7 +668,8 @@ fun NavGraphBuilder.navigationBuilder(
         },
     ) {
         CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
-            OceansSearchResults(navController)
+            val account: com.mochyy.mochymusic.account.OceansAccountViewModel = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner)
+            OceansSearchResults(navController, account)
         }
     }
 

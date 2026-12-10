@@ -43,7 +43,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-private data class TasteFeed(
+internal data class TasteFeed(
     val songs: List<SongItem> = emptyList(),
     val genres: List<SongItem> = emptyList(),
     val albums: List<AlbumItem> = emptyList(),
@@ -54,8 +54,16 @@ private data class TasteFeed(
     val newVideos: List<SongItem> = emptyList(),
 )
 
+internal class OceansTasteFeedState : androidx.lifecycle.ViewModel() {
+    var feed by mutableStateOf(TasteFeed())
+    var requestKey: List<Any?>? = null
+    var loadedAt = 0L
+    var owner: String? = null
+    var initialized = false
+}
+
 @Composable
-internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, model: HomeViewModel = hiltViewModel()) {
+internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, model: HomeViewModel, tasteState: OceansTasteFeedState) {
     val store = LocalContext.current.applicationContext.dataStore
     val prefs by store.data.collectAsState(initial = null)
     val taste = remember(prefs, account.userId) { prefs?.let { readOceansTaste(it, account.userId) } ?: OceansTaste() }
@@ -73,21 +81,30 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
     val hideShorts = prefs?.get(HideYoutubeShortsKey) ?: true
     val hideAi = !(prefs?.get(DisableAiFilterKey) ?: false)
     val offline = prefs?.get(OfflineModeKey) ?: false
-    val favoriteIds = followed.filter { it.artist.isYouTubeArtist }.map { it.id }.take(12)
+    val favoriteIds = remember(followed) { followed.filter { it.artist.isYouTubeArtist }.map { it.id }.distinct().sorted().take(12) }
     var refresh by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    var feed by remember(account.userId) { mutableStateOf(TasteFeed()) }
-    LaunchedEffect(taste, favoriteIds, refresh, offline) {
+    val feed = if (tasteState.owner == account.userId) tasteState.feed else TasteFeed()
+    val requestKey = listOf(account.userId, taste.artists.map { it.id }.sorted(), taste.genres.sorted(), favoriteIds)
+    LaunchedEffect(requestKey, refresh, offline) {
+        if (!tasteState.initialized || tasteState.owner != account.userId) {
+            tasteState.feed = TasteFeed()
+            tasteState.owner = account.userId
+            tasteState.initialized = true
+            tasteState.requestKey = null
+        }
         if (!taste.complete || offline) return@LaunchedEffect
+        if (refresh == 0 && tasteState.requestKey == requestKey &&
+            android.os.SystemClock.elapsedRealtime() - tasteState.loadedAt < 15 * 60_000L) return@LaunchedEffect
         loading = true
         failed = false
         try {
             val gate = Semaphore(4)
-            val data = coroutineScope {
-                val ids = (taste.artists.map { it.id }.take(12) + favoriteIds).distinct()
+            val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val ids = (favoriteIds + taste.artists.map { it.id }).distinct().take(12)
                 val pages = ids.map { id -> async { id to gate.withPermit { YouTube.artist(id).getOrNull() } } }.awaitAll().toMap()
-                val genreSongs = taste.genres.take(8).map { g -> async { gate.withPermit {
+                val genreSongs = taste.genres.take(4).map { g -> async { gate.withPermit {
                     YouTube.search("$g música", FILTER_SONG).getOrNull()?.items.orEmpty().filterIsInstance<SongItem>().take(5)
                 } } }.awaitAll().flatten()
                 val charts = gate.withPermit { YouTube.getChartsPage().getOrNull() }
@@ -102,8 +119,14 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                     charts?.sections.orEmpty().filter { it.chartType == ChartsPage.ChartType.NEW_RELEASES }.flatMap { it.items }.filterIsInstance<SongItem>().filter { it.isVideoSong }.distinctBy { it.id })
             }
             failed = data.songs.isEmpty() && data.genres.isEmpty()
-            if (!failed || feed == TasteFeed()) feed = data
-        } finally { loading = false }
+            if (!failed || tasteState.feed == TasteFeed()) tasteState.feed = data
+            if (!failed) {
+                tasteState.requestKey = requestKey
+                tasteState.loadedAt = android.os.SystemClock.elapsedRealtime()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { failed = true }
+        finally { loading = false }
     }
     fun clean(items: List<YTItem>) = items.filterExplicit(hideExplicit).filterVideoSongs(hideVideo).filterYoutubeShorts(hideShorts).filterAiGenerated(hideAi).distinctBy { it.id }
     fun open(item: YTItem) {
@@ -129,7 +152,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             Column(Modifier.weight(1f)) {
                 Text(account.displayName?.let { "Hola, $it" } ?: "Tu música", style = MaterialTheme.typography.headlineSmall)
             }
-            TextButton(onClick = { refresh++; model.refresh(); if (account.signedIn) account.syncTaste() }, enabled = !loading && !offline) { Text("↻", style = MaterialTheme.typography.titleLarge) }
+            TextButton(onClick = { refresh++; model.refresh(); /* preferences sync separately */ }, enabled = !loading && !offline) { Text("↻", style = MaterialTheme.typography.titleLarge) }
             OceansAvatar(account) { nav.navigate(OceansProfileRoute) }
         }
     }) {
@@ -151,8 +174,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                     }
                 }
             }
-            if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (failed && !offline) item { OceanRow("No se pudieron actualizar tus sugerencias", "Reintenta cuando tengas conexión.", onClick = { refresh++ }) }
+            if (failed && feed == TasteFeed() && !offline) item { TextButton(onClick = { refresh++ }) { Text("Reintentar sugerencias") } }
             if (recommendations.isNotEmpty()) item { OceanHomeShelf("Sugerencias para ti", recommendations.take(24), ::open) }
             if (feed.genres.isNotEmpty()) item { OceanHomeShelf("De tus géneros favoritos", clean(feed.genres), ::open) }
             if (recent.isNotEmpty()) item {
@@ -168,7 +190,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                 OceanSection("De los artistas que sigues")
                 if (favoriteIds.isEmpty()) OceanRow("Encuentra artistas para seguir", onClick = { nav.navigate("search") })
                 else if (feed.followed.isNotEmpty()) OceanHomeShelf(null, clean(feed.followed), ::open)
-                else Text(if (loading) "Buscando álbumes..." else "No hay álbumes disponibles por ahora.")
+                else if (!loading) Text("No hay álbumes disponibles por ahora.", style = MaterialTheme.typography.bodySmall)
             }
             val popularArtists = clean(feed.popular.filterIsInstance<ArtistItem>())
             if (popularArtists.isNotEmpty()) item { OceanHomeShelf("Artistas populares", popularArtists, ::open) }

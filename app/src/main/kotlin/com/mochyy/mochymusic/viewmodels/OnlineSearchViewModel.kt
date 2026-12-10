@@ -27,6 +27,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -52,7 +53,7 @@ constructor(
 
     init {
         viewModelScope.launch {
-            combine(filter, attempt) { selected, _ -> selected }.collect { filter ->
+            combine(filter, attempt) { selected, _ -> selected }.collectLatest { filter ->
                 val key = filter?.value.orEmpty()
                 failures.remove(key)
                 if (filter == null) {
@@ -107,9 +108,14 @@ constructor(
     private fun SearchSummaryPage.withoutRepeats() =
         copy(summaries = summaries.map { section -> section.copy(items = section.items.distinctBy { it.id }) })
 
+    private var loadingMore = false
+
     fun loadMore() {
         val filter = filter.value?.value
+        if (loadingMore) return
+        loadingMore = true
         viewModelScope.launch {
+            try {
             if (filter == null) return@launch
             val viewState = viewStateMap[filter] ?: return@launch
             val continuation = viewState.continuation
@@ -128,6 +134,7 @@ constructor(
                     searchResult.continuation
                 )
             }
+            } finally { loadingMore = false }
         }
     }
 }
