@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -33,10 +35,12 @@ internal fun OceanPage(
     subtitle: String? = null,
     back: (() -> Unit)? = null,
     heading: (@Composable () -> Unit)? = null,
+    state: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     LazyColumn(
+        state = state,
         modifier = Modifier.fillMaxSize().background(OceanNavy).imePadding(),
         contentPadding = PaddingValues(
             start = 16.dp, end = 16.dp,

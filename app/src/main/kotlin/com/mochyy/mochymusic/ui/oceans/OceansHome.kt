@@ -3,6 +3,7 @@ package com.mochyy.mochymusic.ui.oceans
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,7 +116,15 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
     }
     val preferred = (top.map { Triple(it.id, it.title, it.thumbnailUrl) } + taste.artists.map { Triple(it.id, it.title, it.thumbnail) }).distinctBy { it.first }.take(8)
     val recommendations = clean(feed.songs + discovery.orEmpty().map { it.recommendation } + categories.orEmpty().flatMap { it.items }).filterIsInstance<SongItem>()
-    OceanPage("", heading = {
+    val homeState = rememberLazyListState()
+    val videoEntries = clean(feed.newVideos + feed.videos + videoRow.orEmpty().map { it.item }).filterIsInstance<SongItem>().filter { it.isVideoSong }.take(24)
+    var videoFeed by remember { mutableStateOf<List<SongItem>>(emptyList()) }
+    val previewVisible by remember { derivedStateOf {
+        val layout = homeState.layoutInfo
+        layout.visibleItemsInfo.any { it.key == "oceans_video_preview" && it.size > 0 &&
+            (minOf(it.offset + it.size, layout.viewportEndOffset) - maxOf(it.offset, layout.viewportStartOffset)) * 2 > it.size }
+    } }
+    OceanPage("", state = homeState, heading = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(account.displayName?.let { "Hola, $it" } ?: "Tu música", style = MaterialTheme.typography.headlineSmall)
@@ -168,12 +177,12 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             if (feed.popularAlbums.isNotEmpty()) item { OceanHomeShelf("Álbumes populares", clean(feed.popularAlbums), ::open) }
             val releases = clean(explore?.newReleaseAlbums.orEmpty())
             if (releases.isNotEmpty()) item { OceanHomeShelf("Nuevos lanzamientos", releases, ::open) }
-            val newVideos = clean(feed.newVideos)
-            if (newVideos.isNotEmpty()) item { OceanHomeShelf("Videos de nuevos lanzamientos", newVideos, ::open) }
-            val videos = clean(feed.videos + videoRow.orEmpty().map { it.item })
-            if (videos.isNotEmpty()) item { OceanHomeShelf("Videoclips para ti", videos, ::open) }
+            if (!offline && videoEntries.isNotEmpty()) item(key = "oceans_video_preview") {
+                OceansVideoPreview(videoEntries.first(), previewVisible && videoFeed.isEmpty()) { videoFeed = videoEntries }
+            }
         }
     }
+    if (videoFeed.isNotEmpty()) OceansVideoFeed(videoFeed) { videoFeed = emptyList() }
 }
 
 @Composable

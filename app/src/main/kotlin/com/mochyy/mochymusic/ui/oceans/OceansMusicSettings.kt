@@ -32,7 +32,11 @@ internal fun OceansPlaybackSettings(nav: NavController) {
     val (queue, setQueue) = rememberPreference(PersistentQueueKey, true)
     val (silence, setSilence) = rememberPreference(SkipSilenceKey, false)
     val (bluetooth, setBluetooth) = rememberPreference(ResumeOnBluetoothConnectKey, false)
+    val (wifiVideo, setWifiVideo) = rememberPreference(OceansVideoWifiKey, true)
+    val (autoVideo, setAutoVideo) = rememberPreference(OceansVideoAutoplayKey, false)
     OceanPage("Reproducción", back = { nav.navigateUp() }) {
+        item { OceanToggle("Videos solo con Wi-Fi", wifiVideo, setWifiVideo) }
+        item { OceanToggle("Reproducción automática de videos", autoVideo, setAutoVideo, "Sin sonido al comenzar") }
         item { OceanToggle("Mantener el audio al cerrar la app", !stop, { setStop(!it) }) }
         item { OceanToggle("Recordar la cola", queue, setQueue) }
         item { OceanToggle("Saltar silencios", silence, setSilence) }
