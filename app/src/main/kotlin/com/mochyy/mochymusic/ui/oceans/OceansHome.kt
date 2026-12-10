@@ -122,7 +122,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                 Text("Descubre algo nuevo", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             TextButton(onClick = { refresh++; model.refresh(); if (account.signedIn) account.syncTaste() }, enabled = !loading && !offline) { Text("Actualizar") }
-            OceansAvatar(account) { nav.navigate(OceansAccountRoute) }
+            OceansAvatar(account) { nav.navigate(OceansProfileRoute) }
         }
     }) {
         if (!taste.complete) {

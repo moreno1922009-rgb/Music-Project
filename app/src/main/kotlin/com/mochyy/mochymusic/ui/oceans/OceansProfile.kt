@@ -1,0 +1,56 @@
+package com.mochyy.mochymusic.ui.oceans
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import com.mochyy.mochymusic.LocalDatabase
+import com.mochyy.mochymusic.account.OceansAccountViewModel
+import com.mochyy.mochymusic.constants.ArtistSortType
+
+internal const val OceansProfileRoute = "oceans_profile"
+internal const val OceansWeeklyStatsRoute = "oceans_weekly_stats"
+
+@Composable
+internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) {
+    val db = LocalDatabase.current
+    val artists by remember(db) { db.artistsBookmarked(ArtistSortType.CREATE_DATE, true) }.collectAsState(initial = emptyList())
+    val playlists by remember(db) { db.playlistsByCreateDateAsc() }.collectAsState(initial = emptyList())
+    val liked by remember(db) { db.likedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
+    OceanPage("Mi perfil", back = { nav.navigateUp() }, heading = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            OceanCover(account.avatarUrl, Modifier.size(80.dp).clip(CircleShape))
+            Column(Modifier.weight(1f)) {
+                Text(account.displayName ?: "Invitado", style = MaterialTheme.typography.headlineMedium)
+                Text(account.number?.let { "Pase Oceans #${it.toString().padStart(6, '0')}" } ?: "Cuenta Oceans", color = OceanCyan)
+                TextButton(onClick = { nav.navigate(OceansAccountRoute) }) { Text(if (account.signedIn) "Gestionar cuenta" else "Iniciar sesión") }
+            }
+        }
+    }) {
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf(artists.size to "Artistas", playlists.size to "Listas", liked.size to "Favoritos").forEach { (count, label) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(count.toString(), style = MaterialTheme.typography.headlineSmall, color = OceanCyan)
+                        Text(label, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+        item { OceanRow("Estadísticas de reproducción", "Minutos, artistas y canciones por semana", onClick = { nav.navigate(OceansWeeklyStatsRoute) }) }
+        item { OceanRow("Recientes", "Historial de reproducción", onClick = { nav.navigate("history") }) }
+        item { OceanRow("Mis gustos musicales", onClick = { nav.navigate(OceansTasteRoute) }) }
+        item { OceanRow("Artistas que sigo", onClick = { nav.navigate("library/artists") }) }
+        item { OceanRow("Configuración y privacidad", onClick = { nav.navigate(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) }) }
+        item { OceanRow("Importar y sincronizar", onClick = { nav.navigate(com.mochyy.mochymusic.ui.screens.settings.importsync.ImportSyncRoute) }) }
+        if (account.signedIn) item {
+            OceanRow("Sincronización musical", account.tasteSyncStatus ?: "Gustos musicales en la nube", onClick = { account.syncTaste() })
+            TextButton(onClick = { account.signOut(); nav.navigateUp() }, enabled = !account.busy) { Text("Cerrar sesión") }
+        }
+    }
+}

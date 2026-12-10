@@ -390,6 +390,11 @@ fun NavGraphBuilder.navigationBuilder(
     composable(OceansAppearanceRoute) { OceansAppearance(navController) }
     composable(OceansPersonalizationRoute) { OceansPersonalization(navController) }
     composable(OceansAboutRoute) { OceansAbout(navController) }
+    composable(OceansWeeklyStatsRoute) { OceansWeeklyStats(navController) }
+    composable(OceansProfileRoute) {
+        val account: com.mochyy.mochymusic.account.OceansAccountViewModel = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner)
+        OceansProfile(navController, account)
+    }
     composable(OceansTasteRoute) {
         val account: com.mochyy.mochymusic.account.OceansAccountViewModel = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner)
         OceansTasteScreen(navController, account)

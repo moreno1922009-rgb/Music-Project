@@ -1408,6 +1408,10 @@ interface DatabaseDao {
     @Query("SELECT * FROM event ORDER BY rowId DESC")
     fun events(): Flow<List<EventWithSong>>
 
+    @Transaction
+    @Query("SELECT * FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp ORDER BY timestamp DESC")
+    fun oceansWeekEvents(fromTimeStamp: Long, toTimeStamp: Long): Flow<List<EventWithSong>>
+
     /** The newest [limit] plays, for callers that only need the head of [events]. */
     @Transaction
     @Query("SELECT * FROM event ORDER BY rowId DESC LIMIT :limit")

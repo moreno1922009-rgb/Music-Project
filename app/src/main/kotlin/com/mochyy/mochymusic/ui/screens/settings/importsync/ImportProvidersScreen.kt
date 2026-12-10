@@ -56,10 +56,10 @@ fun ImportProvidersScreen(
                     SettingsItem(
                         title = { Text(service.label) },
                         highlightKey = "${service.label} account",
-                        descriptionText = description,
+                        descriptionText = if (service == AccountService.SPOTIFY) "Importa por enlace público; para listas completas usa CSV." else description,
                         icon = painterResource(R.drawable.login),
                         iconShape = CircleShape,
-                        onClick = { navController.navigate(accountImportRoute(service)) },
+                        onClick = { if (service == AccountService.SPOTIFY) linkSource = LinkSource.SPOTIFY else navController.navigate(accountImportRoute(service)) },
                     )
                 },
         )

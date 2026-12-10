@@ -3,6 +3,12 @@ package com.mochyy.mochymusic.ui.oceans
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.mochyy.mochymusic.importer.LinkSource
+import com.mochyy.mochymusic.ui.screens.settings.importsync.LinkInputDialog
+import com.mochyy.mochymusic.ui.screens.settings.importsync.PendingImportHost
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -42,6 +48,7 @@ internal fun OceansPlaybackSettings(nav: NavController) {
 @Composable
 internal fun OceansImport(nav: NavController, vm: ImportSyncViewModel = hiltViewModel()) {
     val progress by vm.importProgress.collectAsState()
+    var spotifyLink by remember { mutableStateOf(false) }
     OceanPage("Importar y sincronizar", back = { nav.navigateUp() }) {
         item {
             if (progress.isRunning || progress.isDone) {
@@ -55,9 +62,16 @@ internal fun OceansImport(nav: NavController, vm: ImportSyncViewModel = hiltView
                 }
             }
         }
+        item { OceanRow("Importar playlist de Spotify", "Pega un enlace público sin iniciar sesión", onClick = { spotifyLink = true }) }
+        item { OceanRow("Importar historial de Spotify", "Carga tu archivo de historial de escucha", onClick = { nav.navigate(OceansWeeklyStatsRoute) }) }
         item { OceanRow("Importar desde un servicio", "Elige el proveedor de tu lista", onClick = { nav.navigate(ImportProvidersRoute) }) }
         item { OceanRow("Importar un archivo CSV", "Usa un archivo exportado con TuneMyMusic", onClick = { nav.navigate(ImportTuneMyMusicRoute) }) }
         item { OceanRow("Sincronización y copias", "Gestiona cuentas musicales, sincronización y exportación",
             onClick = { nav.navigate(OceansAdvancedImportRoute) }) }
     }
+    if (spotifyLink) LinkInputDialog(LinkSource.SPOTIFY, { spotifyLink = false }, { link ->
+        spotifyLink = false
+        vm.loadLink(link)
+    })
+    PendingImportHost(viewModel = vm, navController = nav)
 }
