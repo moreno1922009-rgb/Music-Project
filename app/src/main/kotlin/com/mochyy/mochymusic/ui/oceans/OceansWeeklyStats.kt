@@ -76,7 +76,7 @@ internal fun OceansWeeklyStats(nav: NavController) {
     var today by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) { while (true) { today = LocalDate.now(); delay(60_000) } }
     val monday = weekStart(today)
-    val earliest = monday.minusWeeks(12)
+    val earliest = LocalDate.of(1970, 1, 1)
     val events by remember(db, monday) {
         db.oceansWeekEvents(earliest.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(), monday.plusWeeks(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
     }.collectAsState(initial = emptyList<EventWithSong>())
@@ -129,7 +129,7 @@ internal fun OceansWeeklyStats(nav: NavController) {
             Listen(date, e.ms, e.title, e.artist, null, null)
         }
         val groups = (local + external).filter { it.ms > 0 }.groupBy { weekStart(it.day) }
-        (0L..12L).map { offset -> val start = monday.minusWeeks(offset); weekStats(start, groups[start].orEmpty()) }
+        listOf(weekStats(monday, groups[monday].orEmpty())) + groups.keys.filter { it.isBefore(monday) }.sortedDescending().take(5).map { weekStats(it, groups.getValue(it)) }
     }
     var selected by remember { mutableStateOf<LocalDate?>(null) }
     val active = weeks.firstOrNull { it.start == selected } ?: weeks.first()
@@ -158,7 +158,7 @@ internal fun OceansWeeklyStats(nav: NavController) {
             else OceanRow(song.name, "${song.artist} · ${song.plays} reproducciones", song.art, true)
         }
         if (active.start != monday) item { TextButton(onClick = { selected = null }) { Text("Volver a esta semana") } }
-        item { OceanSection("Semanas anteriores") }
+        if (weeks.size > 1) item { OceanSection("Semanas anteriores") }
         weeks.drop(1).forEach { week ->
             item(key = week.start.toString()) {
                 OceanRow(label(week.start), week.topSong?.let { "${it.name} · ${it.plays} reproducciones" } ?: "Sin escuchas", week.topSong?.art, true,
@@ -168,10 +168,10 @@ internal fun OceansWeeklyStats(nav: NavController) {
         item {
             TextButton(onClick = { nav.navigate("stats") }) { Text("Ver estadísticas mensuales y anuales") }
             OceanSection("Importar historial de Spotify")
-            Text("Solicita tus datos en Spotify y selecciona los archivos JSON extraídos del ZIP. Solo se guardan fecha, canción, artista y tiempo de escucha en este dispositivo.")
+            Text("Selecciona los JSON del historial exportado de Spotify.", style = MaterialTheme.typography.bodyMedium)
             Button(onClick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !busy) { Text(if (busy) "Importando..." else "Importar archivos JSON") }
             status?.let { Text(it) }
-            Text("No modifica las estadísticas de Spotify. La semana comienza el lunes y no se borra el historial.", style = MaterialTheme.typography.bodySmall)
+            Text("Historial local · Semana de lunes a domingo", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

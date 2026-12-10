@@ -12,6 +12,8 @@ import androidx.navigation.NavController
 import com.mochyy.mochymusic.LocalDatabase
 import com.mochyy.mochymusic.account.OceansAccountViewModel
 import com.mochyy.mochymusic.constants.ArtistSortType
+import com.mochyy.mochymusic.ui.screens.settings.importsync.rememberYouTubeSignedIn
+import com.mochyy.mochymusic.ui.screens.settings.importsync.YouTubeLoginRoute
 
 internal const val OceansProfileRoute = "oceans_profile"
 internal const val OceansWeeklyStatsRoute = "oceans_weekly_stats"
@@ -19,6 +21,7 @@ internal const val OceansWeeklyStatsRoute = "oceans_weekly_stats"
 @Composable
 internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) {
     val db = LocalDatabase.current
+    val youtubeSignedIn = rememberYouTubeSignedIn()
     val artists by remember(db) { db.artistsBookmarked(ArtistSortType.CREATE_DATE, true) }.collectAsState(initial = emptyList())
     val playlists by remember(db) { db.playlistsByCreateDateAsc() }.collectAsState(initial = emptyList())
     val liked by remember(db) { db.likedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
@@ -46,6 +49,7 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
         item { OceanRow("Recientes", "Historial de reproducción", onClick = { nav.navigate("history") }) }
         item { OceanRow("Mis gustos musicales", onClick = { nav.navigate(OceansTasteRoute) }) }
         item { OceanRow("Artistas que sigo", onClick = { nav.navigate("library/artists") }) }
+        if (!youtubeSignedIn) item { OceanRow("Conectar YouTube", "Para seguir canales y sincronizar suscripciones", onClick = { nav.navigate(YouTubeLoginRoute) }) }
         item { OceanRow("Configuración y privacidad", onClick = { nav.navigate(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) }) }
         item { OceanRow("Importar y sincronizar", onClick = { nav.navigate(com.mochyy.mochymusic.ui.screens.settings.importsync.ImportSyncRoute) }) }
         if (account.signedIn) item {

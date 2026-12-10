@@ -1147,10 +1147,12 @@ object YouTube {
     }
 
     suspend fun subscribeChannel(channelId: String, subscribe: Boolean) = runCatching {
-        if (subscribe)
+        val response = if (subscribe)
             innerTube.subscribeChannel(WEB_REMIX, channelId)
         else
             innerTube.unsubscribeChannel(WEB_REMIX, channelId)
+        check(response.status.value in 200..299) { "Subscription request failed: HTTP ${response.status.value}" }
+        response
     }
 
     suspend fun getChannelId(browseId: String): String {

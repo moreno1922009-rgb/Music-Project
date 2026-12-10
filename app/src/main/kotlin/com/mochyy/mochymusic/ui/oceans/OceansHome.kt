@@ -91,7 +91,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                 } } }.awaitAll().flatten()
                 val charts = gate.withPermit { YouTube.getChartsPage().getOrNull() }
                 val chartItems = charts?.sections.orEmpty().filter { it.chartType in setOf(ChartsPage.ChartType.TOP, ChartsPage.ChartType.TRENDING) }.flatMap { it.items }
-                val artistPages = taste.artists.mapNotNull { pages[it.id] }
+                val artistPages = (favoriteIds + taste.artists.map { it.id }).distinct().mapNotNull { pages[it] }
                 val songs = artistPages.flatMap { page -> page.sections.flatMap { it.items }.filterIsInstance<SongItem>().filterNot { it.isVideoSong }.take(5) }
                 val albums = artistPages.flatMap { page -> page.sections.flatMap { it.items }.filterIsInstance<AlbumItem>().take(5) }
                 val followedAlbums = favoriteIds.mapNotNull { pages[it] }.flatMap { page -> page.sections.flatMap { it.items }.filterIsInstance<AlbumItem>().take(5) }
@@ -114,14 +114,13 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
         }
     }
     val preferred = (top.map { Triple(it.id, it.title, it.thumbnailUrl) } + taste.artists.map { Triple(it.id, it.title, it.thumbnail) }).distinctBy { it.first }.take(8)
-    val recommendations = clean(feed.songs + feed.genres + discovery.orEmpty().map { it.recommendation } + categories.orEmpty().flatMap { it.items }).filterIsInstance<SongItem>()
+    val recommendations = clean(feed.songs + discovery.orEmpty().map { it.recommendation } + categories.orEmpty().flatMap { it.items }).filterIsInstance<SongItem>()
     OceanPage("", heading = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(account.displayName?.let { "Hola, $it" } ?: "Tu música", style = MaterialTheme.typography.headlineSmall)
-                Text("Descubre algo nuevo", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(onClick = { refresh++; model.refresh(); if (account.signedIn) account.syncTaste() }, enabled = !loading && !offline) { Text("Actualizar") }
+            TextButton(onClick = { refresh++; model.refresh(); if (account.signedIn) account.syncTaste() }, enabled = !loading && !offline) { Text("↻", style = MaterialTheme.typography.titleLarge) }
             OceansAvatar(account) { nav.navigate(OceansProfileRoute) }
         }
     }) {
@@ -158,15 +157,9 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             if (feed.albums.isNotEmpty()) item { OceanHomeShelf("Álbumes y sencillos para ti", clean(feed.albums), ::open) }
             item {
                 OceanSection("De los artistas que sigues")
-                if (favoriteIds.isEmpty()) OceanRow("Sigue a un artista", "Aquí encontrarás sus álbumes y sencillos.", onClick = { nav.navigate("library/artists") })
+                if (favoriteIds.isEmpty()) OceanRow("Encuentra artistas para seguir", onClick = { nav.navigate("search") })
                 else if (feed.followed.isNotEmpty()) OceanHomeShelf(null, clean(feed.followed), ::open)
                 else Text(if (loading) "Buscando álbumes..." else "No hay álbumes disponibles por ahora.")
-            }
-            if (top.isNotEmpty()) item {
-                OceanSection("Tus artistas favoritos")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(top, key = { it.id }) { a -> OceanHomeCard(a.title, a.thumbnailUrl, true) { nav.navigate("artist/${a.id}") } }
-                }
             }
             val popularArtists = clean(feed.popular.filterIsInstance<ArtistItem>())
             if (popularArtists.isNotEmpty()) item { OceanHomeShelf("Artistas populares", popularArtists, ::open) }
@@ -179,7 +172,6 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             if (newVideos.isNotEmpty()) item { OceanHomeShelf("Videos de nuevos lanzamientos", newVideos, ::open) }
             val videos = clean(feed.videos + videoRow.orEmpty().map { it.item })
             if (videos.isNotEmpty()) item { OceanHomeShelf("Videoclips para ti", videos, ::open) }
-            item { TextButton(onClick = { nav.navigate(OceansTasteRoute) }) { Text("Editar mis gustos musicales") } }
         }
     }
 }
