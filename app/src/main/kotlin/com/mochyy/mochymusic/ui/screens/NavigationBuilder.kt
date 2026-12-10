@@ -389,10 +389,15 @@ fun NavGraphBuilder.navigationBuilder(
     composable(OceansAppearanceRoute) { OceansAppearance(navController) }
     composable(OceansPersonalizationRoute) { OceansPersonalization(navController) }
     composable(OceansAboutRoute) { OceansAbout(navController) }
-    composable(OceansWelcomeRoute) { OceansAccount(navController, firstLaunch = true) }
+    composable(OceansWelcomeRoute) {
+        val host = activity as? com.mochyy.mochymusic.MainActivity
+        OceansAccount(navController, firstLaunch = true, googleCode = host?.oceansGoogleCode,
+            onGoogleHandled = { host?.clearOceansGoogleCode() })
+    }
     composable(OceansAccountRoute) {
         val host = activity as? com.mochyy.mochymusic.MainActivity
-        OceansAccount(navController, host?.oceansRecoveryCode) { host?.clearOceansRecoveryCode() }
+        OceansAccount(navController, recoveryCode = host?.oceansRecoveryCode, googleCode = host?.oceansGoogleCode,
+            onGoogleHandled = { host?.clearOceansGoogleCode() }, onRecoveryHandled = { host?.clearOceansRecoveryCode() })
     }
 
     // app behaviour kept general's route, so old links and search results still land on it

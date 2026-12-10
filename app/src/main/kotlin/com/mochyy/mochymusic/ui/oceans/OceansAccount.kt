@@ -29,6 +29,8 @@ internal fun OceansAccount(
     nav: NavController,
     recoveryCode: String? = null,
     firstLaunch: Boolean = false,
+    googleCode: String? = null,
+    onGoogleHandled: () -> Unit = {},
     onRecoveryHandled: () -> Unit = {},
 ) {
     if (!OceansSupabase.configured) return
@@ -39,10 +41,15 @@ internal fun OceansAccount(
             vm.receiveRecovery(recoveryCode)
         }
     }
+    LaunchedEffect(googleCode, vm.busy) {
+        if (googleCode != null && !vm.busy) {
+            onGoogleHandled()
+            vm.receiveGoogle(googleCode)
+        }
+    }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember(vm.page) { mutableStateOf("") }
     var passwordVisible by remember(vm.page) { mutableStateOf(false) }
-    var googleNotice by remember(vm.page) { mutableStateOf(false) }
     var code by remember(vm.page) { mutableStateOf("") }
     val title = when (vm.page) {
         Page.SignIn -> "Iniciar sesión"
@@ -148,7 +155,7 @@ internal fun OceansAccount(
                                     HorizontalDivider(Modifier.weight(1f), color = OceanCyan.copy(alpha = 0.2f))
                                 }
                                 OutlinedButton(
-                                    onClick = { googleNotice = true }, enabled = !vm.busy,
+                                    onClick = vm::startGoogle, enabled = !vm.busy,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = buttonShape,
                                     border = BorderStroke(1.dp, OceanCyan.copy(alpha = 0.45f)),
                                 ) {
@@ -156,8 +163,6 @@ internal fun OceansAccount(
                                     Spacer(Modifier.width(10.dp))
                                     Text("Continuar con Google", color = MaterialTheme.colorScheme.onSurface)
                                 }
-                                if (googleNotice) Text("El acceso con Google estará disponible próximamente.",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 HorizontalDivider(color = OceanCyan.copy(alpha = 0.15f))
                                 Text("¿No tienes una cuenta?", modifier = Modifier.align(Alignment.CenterHorizontally),
                                     style = MaterialTheme.typography.bodyMedium)

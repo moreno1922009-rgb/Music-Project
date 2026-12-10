@@ -49,6 +49,8 @@ jobs:
 
       - name: Build Debug APK
         env:
+          OCEANS_SUPABASE_URL: https://iluonqvhshjbzqjundlu.supabase.co
+          OCEANS_SUPABASE_PUBLISHABLE_KEY: sb_publishable_uh8lySaFlnJ80KmPEDN1Xw_s1UgMuPu
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
           # what makes these the official builds the module store answers; forks' runs never get it

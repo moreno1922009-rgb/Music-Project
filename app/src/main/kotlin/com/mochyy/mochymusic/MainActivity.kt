@@ -281,6 +281,10 @@ class MainActivity : ComponentActivity() {
 
     internal fun clearOceansRecoveryCode() { oceansRecoveryCode = null }
 
+    internal var oceansGoogleCode by mutableStateOf<String?>(null)
+        private set
+    internal fun clearOceansGoogleCode() { oceansGoogleCode = null }
+
     private var openUpdateRequests by mutableStateOf(0)
 
     // the device link's notification asks for its sheet through this
@@ -1429,6 +1433,17 @@ class MainActivity : ComponentActivity() {
             if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
                 oceansRecoveryCode = uri.getQueryParameter("code")?.takeIf { it.length in 1..512 } ?: ""
                 navController.navigate(com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) { launchSingleTop = true }
+            }
+            return
+        }
+        if (uri.scheme == BuildConfig.APPLICATION_ID && uri.host == "auth" && uri.path == "/callback") {
+            if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
+                oceansGoogleCode = uri.getQueryParameter("code")?.takeIf { it.length in 1..512 } ?: ""
+                val current = navController.currentDestination?.route
+                if (current != com.mochyy.mochymusic.ui.oceans.OceansWelcomeRoute &&
+                    current != com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) {
+                    navController.navigate(com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) { launchSingleTop = true }
+                }
             }
             return
         }

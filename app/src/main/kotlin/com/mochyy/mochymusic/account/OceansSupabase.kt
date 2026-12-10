@@ -49,6 +49,14 @@ internal object OceansSupabase {
             "code_challenge" to challenge, "code_challenge_method" to "s256")
     }
 
+    fun googleAuthorizationUrl(challenge: String): android.net.Uri =
+        android.net.Uri.parse("$project/auth/v1/authorize").buildUpon()
+            .appendQueryParameter("provider", "google")
+            .appendQueryParameter("redirect_to", "${BuildConfig.APPLICATION_ID}://auth/callback")
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "s256")
+            .build()
+
     suspend fun exchangeRecovery(code: String, verifier: String): Session =
         send("/auth/v1/token?grant_type=pkce", "auth_code" to code, "code_verifier" to verifier).session()
 

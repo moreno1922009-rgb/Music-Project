@@ -30,6 +30,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     private val file = AtomicFile(File(app.noBackupFilesDir, "oceans-auth-session"))
     private val domain = "oceans_account:${OceansSupabase.project}"
     private val verifierFile = AtomicFile(File(app.noBackupFilesDir, "oceans-auth-verifier"))
+    private val googleVerifierFile = AtomicFile(File(app.noBackupFilesDir, "oceans-google-verifier"))
     private var session: OceansSupabase.Session? = null
     private var recovery: OceansSupabase.Session? = null
 
@@ -69,6 +70,34 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
                 openSession(verified)
             }
         }
+    }
+
+    fun startGoogle() = perform {
+        if (signedIn || restoreFailed) return@perform
+        val verifier = Pkce.randomCode(48)
+        storeEncrypted(googleVerifierFile, verifier, "$domain:google", required = true)
+        val uri = OceansSupabase.googleAuthorizationUrl(Pkce.challengeOf(verifier))
+        try {
+            getApplication<Application>().startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (error: Exception) {
+            withContext(Dispatchers.IO) { googleVerifierFile.delete() }
+            throw error
+        }
+    }
+
+    fun receiveGoogle(code: String) = perform {
+        if (signedIn || restoreFailed) return@perform
+        val verifier = readEncrypted(googleVerifierFile, "$domain:google")
+        if (code.isBlank() || verifier == null) {
+            notice = "No se pudo completar el acceso con Google. Inténtalo de nuevo."
+            return@perform
+        }
+        val active = OceansSupabase.exchangeRecovery(code, verifier)
+        withContext(Dispatchers.IO) { googleVerifierFile.delete() }
+        openSession(active)
     }
 
     fun receiveRecovery(code: String) = perform {
@@ -185,7 +214,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
                     failure.code == "email_not_confirmed" -> "Primero confirma tu correo."
                     failure.code == "invalid_credentials" -> "Revisa el correo y la contraseña."
                     failure.code == "bad_code_verifier" || failure.code == "flow_state_not_found" ||
-                        failure.code == "flow_state_expired" -> "Pide un enlace de recuperación nuevo desde Oceans."
+                        failure.code == "flow_state_expired" -> "La solicitud de autenticación venció o no es válida. Inténtalo de nuevo desde Oceans."
                     failure.code == "otp_expired" -> "El código venció o no es válido. Pide uno nuevo."
                     failure.code == "weak_password" -> "Elige una contraseña más segura."
                     failure.status == 429 -> "Espera un momento antes de volver a intentar."
