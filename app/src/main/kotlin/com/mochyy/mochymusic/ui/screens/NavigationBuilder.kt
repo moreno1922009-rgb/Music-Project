@@ -233,7 +233,8 @@ fun NavGraphBuilder.navigationBuilder(
     ) {
 
         CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
-            OceansHome(navController)
+            val account: com.mochyy.mochymusic.account.OceansAccountViewModel = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner)
+            OceansHome(navController, account)
         }
     }
 
@@ -389,15 +390,19 @@ fun NavGraphBuilder.navigationBuilder(
     composable(OceansAppearanceRoute) { OceansAppearance(navController) }
     composable(OceansPersonalizationRoute) { OceansPersonalization(navController) }
     composable(OceansAboutRoute) { OceansAbout(navController) }
+    composable(OceansTasteRoute) {
+        val account: com.mochyy.mochymusic.account.OceansAccountViewModel = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner)
+        OceansTasteScreen(navController, account)
+    }
     composable(OceansWelcomeRoute) {
         val host = activity as? com.mochyy.mochymusic.MainActivity
         OceansAccount(navController, firstLaunch = true, googleCode = host?.oceansGoogleCode,
-            onGoogleHandled = { host?.clearOceansGoogleCode() })
+            onGoogleHandled = { host?.clearOceansGoogleCode() }, vm = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner))
     }
     composable(OceansAccountRoute) {
         val host = activity as? com.mochyy.mochymusic.MainActivity
         OceansAccount(navController, recoveryCode = host?.oceansRecoveryCode, googleCode = host?.oceansGoogleCode,
-            onGoogleHandled = { host?.clearOceansGoogleCode() }, onRecoveryHandled = { host?.clearOceansRecoveryCode() })
+            onGoogleHandled = { host?.clearOceansGoogleCode() }, onRecoveryHandled = { host?.clearOceansRecoveryCode() }, vm = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner))
     }
 
     // app behaviour kept general's route, so old links and search results still land on it

@@ -28,7 +28,8 @@ internal object OceansSupabase {
     }
 
     class Failure(val status: Int, val code: String?) : Exception()
-    class Session(val access: String, val refresh: String, val email: String, val expiresAt: Long)
+    class Session(val access: String, val refresh: String, val email: String, val expiresAt: Long,
+        val userId: String, val displayName: String?, val avatarUrl: String?)
 
     suspend fun register(email: String, password: String) {
         send("/auth/v1/signup", "email" to email, "password" to password)
@@ -80,11 +81,16 @@ internal object OceansSupabase {
     private fun JsonElement.session(): Session {
         val data = jsonObject
         val user = data.getValue("user").jsonObject
+        val metadata = user["user_metadata"] as? JsonObject
+        fun field(key: String) = (metadata?.get(key) as? JsonPrimitive)?.contentOrNull
         return Session(
             data.getValue("access_token").jsonPrimitive.content,
             data.getValue("refresh_token").jsonPrimitive.content,
             user.getValue("email").jsonPrimitive.content,
             System.currentTimeMillis() + data.getValue("expires_in").jsonPrimitive.long * 1000,
+            user.getValue("id").jsonPrimitive.content,
+            field("full_name") ?: field("name"),
+            (field("avatar_url") ?: field("picture"))?.takeIf { it.startsWith("https://") },
         )
     }
 

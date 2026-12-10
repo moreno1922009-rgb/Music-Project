@@ -20,6 +20,12 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         private set
     var notice by mutableStateOf<String?>(null)
         private set
+    var userId by mutableStateOf<String?>(null)
+        private set
+    var displayName by mutableStateOf<String?>(null)
+        private set
+    var avatarUrl by mutableStateOf<String?>(null)
+        private set
     var signedIn by mutableStateOf(false)
         private set
     var number by mutableStateOf<Long?>(null)
@@ -150,6 +156,9 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         withContext(Dispatchers.IO) { file.delete() }
         session = null
         signedIn = false
+        userId = null
+        displayName = null
+        avatarUrl = null
         restoreFailed = false
         number = null
         page = Page.SignIn
@@ -167,6 +176,9 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     private suspend fun openSession(active: OceansSupabase.Session) {
         storeEncrypted(file, active.refresh, domain)
         session = active
+        userId = active.userId
+        displayName = active.displayName ?: active.email.substringBefore("@")
+        avatarUrl = active.avatarUrl
         signedIn = true
         restoreFailed = false
         page = Page.SignIn

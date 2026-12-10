@@ -1,0 +1,205 @@
+package com.mochyy.mochymusic.ui.oceans
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavController
+import com.mochyy.mochymusic.LocalDatabase
+import com.mochyy.mochymusic.LocalPlayerConnection
+import com.mochyy.mochymusic.account.OceansAccountViewModel
+import com.mochyy.mochymusic.constants.ArtistSortType
+import com.mochyy.mochymusic.constants.HideExplicitKey
+import com.mochyy.mochymusic.constants.HideVideoSongsKey
+import com.mochyy.mochymusic.constants.HideYoutubeShortsKey
+import com.mochyy.mochymusic.constants.DisableAiFilterKey
+import com.mochyy.mochymusic.constants.OfflineModeKey
+import com.mochyy.mochymusic.extensions.toMediaItem
+import com.mochyy.mochymusic.models.toMediaMetadata
+import com.mochyy.mochymusic.playback.queues.ListQueue
+import com.mochyy.mochymusic.playback.queues.YouTubeQueue
+import com.mochyy.mochymusic.utils.dataStore
+import com.mochyy.mochymusic.utils.ArtistVideos
+import com.mochyy.mochymusic.viewmodels.HomeViewModel
+import com.music.innertube.YouTube
+import com.music.innertube.YouTube.SearchFilter.Companion.FILTER_SONG
+import com.music.innertube.models.*
+import com.music.innertube.pages.ChartsPage
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+private data class TasteFeed(
+    val songs: List<SongItem> = emptyList(),
+    val genres: List<SongItem> = emptyList(),
+    val albums: List<AlbumItem> = emptyList(),
+    val followed: List<AlbumItem> = emptyList(),
+    val videos: List<SongItem> = emptyList(),
+    val popular: List<YTItem> = emptyList(),
+    val popularAlbums: List<AlbumItem> = emptyList(),
+    val newVideos: List<SongItem> = emptyList(),
+)
+
+@Composable
+internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, model: HomeViewModel = hiltViewModel()) {
+    val store = LocalContext.current.applicationContext.dataStore
+    val prefs by store.data.collectAsState(initial = null)
+    val taste = remember(prefs, account.userId) { prefs?.let { readOceansTaste(it, account.userId) } ?: OceansTaste() }
+    val db = LocalDatabase.current
+    val player = LocalPlayerConnection.current
+    val top by remember(db) { db.mostPlayedArtists(System.currentTimeMillis() - 30L * 86400000L, limit = 8) }.collectAsState(initial = emptyList())
+    val followed by remember(db) { db.artistsBookmarked(ArtistSortType.CREATE_DATE, true) }.collectAsState(initial = emptyList())
+    val recent by remember(db) { db.recentlyPlayedSongs(12) }.collectAsState(initial = emptyList())
+    val categories by model.homeCategories.collectAsState()
+    val discovery by model.dailyDiscover.collectAsState()
+    val explore by model.explorePage.collectAsState()
+    val videoRow by model.musicVideoRow.collectAsState()
+    val hideExplicit = prefs?.get(HideExplicitKey) ?: false
+    val hideVideo = prefs?.get(HideVideoSongsKey) ?: false
+    val hideShorts = prefs?.get(HideYoutubeShortsKey) ?: true
+    val hideAi = !(prefs?.get(DisableAiFilterKey) ?: false)
+    val offline = prefs?.get(OfflineModeKey) ?: false
+    val favoriteIds = followed.filter { it.artist.isYouTubeArtist }.map { it.id }.take(12)
+    var refresh by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var feed by remember(account.userId) { mutableStateOf(TasteFeed()) }
+    LaunchedEffect(taste, favoriteIds, refresh, offline) {
+        if (!taste.complete || offline) return@LaunchedEffect
+        loading = true
+        failed = false
+        try {
+            val gate = Semaphore(4)
+            val data = coroutineScope {
+                val ids = (taste.artists.map { it.id }.take(12) + favoriteIds).distinct()
+                val pages = ids.map { id -> async { id to gate.withPermit { YouTube.artist(id).getOrNull() } } }.awaitAll().toMap()
+                val genreSongs = taste.genres.take(8).map { g -> async { gate.withPermit {
+                    YouTube.search("$g música", FILTER_SONG).getOrNull()?.items.orEmpty().filterIsInstance<SongItem>().take(5)
+                } } }.awaitAll().flatten()
+                val charts = gate.withPermit { YouTube.getChartsPage().getOrNull() }
+                val chartItems = charts?.sections.orEmpty().filter { it.chartType in setOf(ChartsPage.ChartType.TOP, ChartsPage.ChartType.TRENDING) }.flatMap { it.items }
+                val artistPages = taste.artists.mapNotNull { pages[it.id] }
+                val songs = artistPages.flatMap { page -> page.sections.flatMap { it.items }.filterIsInstance<SongItem>().filterNot { it.isVideoSong }.take(5) }
+                val albums = artistPages.flatMap { page -> page.sections.flatMap { it.items }.filterIsInstance<AlbumItem>().take(5) }
+                val followedAlbums = favoriteIds.mapNotNull { pages[it] }.flatMap { page -> page.sections.flatMap { it.items }.filterIsInstance<AlbumItem>().take(5) }
+                TasteFeed(songs.distinctBy { it.id }, genreSongs.distinctBy { it.id }, albums.distinctBy { it.id }, followedAlbums.distinctBy { it.id },
+                    artistPages.flatMap { ArtistVideos.shelves(it.sections).musicVideos }.distinctBy { it.id },
+                    chartItems.distinctBy { it.id }, chartItems.filterIsInstance<AlbumItem>().distinctBy { it.id },
+                    charts?.sections.orEmpty().filter { it.chartType == ChartsPage.ChartType.NEW_RELEASES }.flatMap { it.items }.filterIsInstance<SongItem>().filter { it.isVideoSong }.distinctBy { it.id })
+            }
+            failed = data.songs.isEmpty() && data.genres.isEmpty()
+            if (!failed || feed == TasteFeed()) feed = data
+        } finally { loading = false }
+    }
+    fun clean(items: List<YTItem>) = items.filterExplicit(hideExplicit).filterVideoSongs(hideVideo).filterYoutubeShorts(hideShorts).filterAiGenerated(hideAi).distinctBy { it.id }
+    fun open(item: YTItem) {
+        when (item) {
+            is ArtistItem -> nav.navigate("artist/${item.id}")
+            is AlbumItem -> nav.navigate("album/${item.id}")
+            is PlaylistItem -> nav.navigate("online_playlist/${item.id}")
+            is SongItem -> player?.playQueue(YouTubeQueue.radio(item.toMediaMetadata()))
+        }
+    }
+    val preferred = (top.map { Triple(it.id, it.title, it.thumbnailUrl) } + taste.artists.map { Triple(it.id, it.title, it.thumbnail) }).distinctBy { it.first }.take(8)
+    val recommendations = clean(feed.songs + feed.genres + discovery.orEmpty().map { it.recommendation } + categories.orEmpty().flatMap { it.items }).filterIsInstance<SongItem>()
+    OceanPage("", heading = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(account.displayName?.let { "Hola, $it" } ?: "Tu música", style = MaterialTheme.typography.headlineSmall)
+                Text("Descubre algo nuevo", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = { refresh++; model.refresh() }, enabled = !loading && !offline) { Text("Actualizar") }
+            OceansAvatar(account) { nav.navigate(OceansAccountRoute) }
+        }
+    }) {
+        if (!taste.complete) {
+            item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        } else {
+            item {
+                preferred.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { (id, name, cover) ->
+                            Surface(onClick = { nav.navigate("artist/$id") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = OceanPanel) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(7.dp)) {
+                                    OceanCover(cover, Modifier.size(48.dp).clip(CircleShape))
+                                    Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (failed && !offline) item { OceanRow("No se pudieron actualizar tus sugerencias", "Reintenta cuando tengas conexión.", onClick = { refresh++ }) }
+            if (recommendations.isNotEmpty()) item { OceanHomeShelf("Sugerencias para ti", recommendations.take(24), ::open) }
+            if (feed.genres.isNotEmpty()) item { OceanHomeShelf("De tus géneros favoritos", clean(feed.genres), ::open) }
+            if (recent.isNotEmpty()) item {
+                OceanSection("Sigue escuchando")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(recent, key = { it.id }) { song ->
+                        OceanHomeCard(song.title, song.thumbnailUrl, false) { player?.playQueue(ListQueue("Historial", recent.map { it.toMediaItem() }, recent.indexOf(song))) }
+                    }
+                }
+            }
+            if (feed.albums.isNotEmpty()) item { OceanHomeShelf("Álbumes y sencillos para ti", clean(feed.albums), ::open) }
+            item {
+                OceanSection("De los artistas que sigues")
+                if (favoriteIds.isEmpty()) OceanRow("Sigue a un artista", "Aquí encontrarás sus álbumes y sencillos.", onClick = { nav.navigate("library/artists") })
+                else if (feed.followed.isNotEmpty()) OceanHomeShelf(null, clean(feed.followed), ::open)
+                else Text(if (loading) "Buscando álbumes..." else "No hay álbumes disponibles por ahora.")
+            }
+            if (top.isNotEmpty()) item {
+                OceanSection("Tus artistas favoritos")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(top, key = { it.id }) { a -> OceanHomeCard(a.title, a.thumbnailUrl, true) { nav.navigate("artist/${a.id}") } }
+                }
+            }
+            val popularArtists = clean(feed.popular.filterIsInstance<ArtistItem>())
+            if (popularArtists.isNotEmpty()) item { OceanHomeShelf("Artistas populares", popularArtists, ::open) }
+            val popularMusic = clean(feed.popular.filterIsInstance<SongItem>())
+            if (popularMusic.isNotEmpty()) item { OceanHomeShelf("Canciones populares", popularMusic, ::open) }
+            if (feed.popularAlbums.isNotEmpty()) item { OceanHomeShelf("Álbumes populares", clean(feed.popularAlbums), ::open) }
+            val releases = clean(explore?.newReleaseAlbums.orEmpty())
+            if (releases.isNotEmpty()) item { OceanHomeShelf("Nuevos lanzamientos", releases, ::open) }
+            val newVideos = clean(feed.newVideos)
+            if (newVideos.isNotEmpty()) item { OceanHomeShelf("Videos de nuevos lanzamientos", newVideos, ::open) }
+            val videos = clean(feed.videos + videoRow.orEmpty().map { it.item })
+            if (videos.isNotEmpty()) item { OceanHomeShelf("Videoclips para ti", videos, ::open) }
+            item { TextButton(onClick = { nav.navigate(OceansTasteRoute) }) { Text("Editar mis gustos musicales") } }
+        }
+    }
+}
+
+@Composable
+private fun OceanHomeShelf(title: String?, entries: List<YTItem>, open: (YTItem) -> Unit) {
+    if (entries.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (title != null) OceanSection(title)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(entries.take(24), key = { it.id }) { entry ->
+                OceanHomeCard(entry.title, entry.thumbnail, entry is ArtistItem) { open(entry) }
+            }
+        }
+    }
+}
+@Composable
+private fun OceanHomeCard(title: String, thumbnail: String?, circle: Boolean, open: () -> Unit) {
+    Column(Modifier.width(132.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = open), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OceanCover(thumbnail, Modifier.size(132.dp).clip(if (circle) CircleShape else RoundedCornerShape(12.dp)))
+        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}

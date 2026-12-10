@@ -1,6 +1,9 @@
 package com.mochyy.mochymusic.ui.oceans
 
 import android.util.Patterns
+import androidx.datastore.preferences.core.edit
+import com.mochyy.mochymusic.utils.dataStore
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,9 +35,18 @@ internal fun OceansAccount(
     googleCode: String? = null,
     onGoogleHandled: () -> Unit = {},
     onRecoveryHandled: () -> Unit = {},
+    vm: OceansAccountViewModel = viewModel(),
 ) {
     if (!OceansSupabase.configured) return
-    val vm: OceansAccountViewModel = viewModel()
+    val prefs = androidx.compose.ui.platform.LocalContext.current.applicationContext.dataStore
+    val scope = rememberCoroutineScope()
+    fun enter() {
+        if (firstLaunch) scope.launch {
+            prefs.edit { it[OceansWelcomeSeenKey] = true }
+            nav.navigateUp()
+        } else nav.navigateUp()
+    }
+    androidx.activity.compose.BackHandler(enabled = firstLaunch) {}
     LaunchedEffect(recoveryCode, vm.busy) {
         if (recoveryCode != null && !vm.busy) {
             onRecoveryHandled()
@@ -79,6 +91,7 @@ internal fun OceansAccount(
     ) {
         if (vm.signedIn) {
             item {
+                OceanRow(vm.displayName ?: "Tu cuenta", "Perfil Oceans", vm.avatarUrl, true)
                 val number = vm.number
                 if (number != null) {
                     OceanRow("Pase Oceans #${number.toString().padStart(6, '0')}", showArtwork = true)
@@ -86,7 +99,7 @@ internal fun OceansAccount(
                     OceanRow("Pase Oceans", "Esperando el número asignado por el servidor.")
                     TextButton(onClick = vm::reloadPass, enabled = !vm.busy) { Text("Reintentar") }
                 }
-                if (firstLaunch) Button(onClick = { nav.navigateUp() }) { Text("Entrar a Oceans") }
+                if (firstLaunch) Button(onClick = { enter() }) { Text("Entrar a Oceans") }
                 else TextButton(onClick = vm::signOut, enabled = !vm.busy) { Text("Cerrar sesión") }
             }
         } else if (vm.restoreFailed) {
@@ -185,7 +198,7 @@ internal fun OceansAccount(
                     }
                 }
                 Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                    TextButton(onClick = { nav.navigateUp() }, enabled = !vm.busy) { Text("Seguir como invitado") }
+                    TextButton(onClick = { enter() }, enabled = !vm.busy) { Text("Seguir como invitado") }
                 }
             }
         }
