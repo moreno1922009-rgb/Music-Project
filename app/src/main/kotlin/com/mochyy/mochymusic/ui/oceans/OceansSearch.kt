@@ -18,7 +18,6 @@ import com.mochyy.mochymusic.account.OceansAccountViewModel
 import com.mochyy.mochymusic.utils.dataStore
 import com.mochyy.mochymusic.constants.PauseSearchHistoryKey
 import com.mochyy.mochymusic.ui.menu.AddToPlaylistDialog
-import androidx.room.withTransaction
 import com.music.innertube.models.YTItem
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString

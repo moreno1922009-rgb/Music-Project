@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mochyy.mochymusic.LocalDatabase
 import com.mochyy.mochymusic.LocalPlayerConnection
 import com.mochyy.mochymusic.models.toMediaMetadata
+import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.ui.menu.AddToPlaylistDialog
 import com.mochyy.mochymusic.utils.rememberPreference
 import com.music.innertube.models.SongItem
@@ -51,7 +52,7 @@ private fun allowedNetwork(context: Context, wifiOnly: Boolean): Boolean {
 }
 
 @Composable
-private fun rememberVideoNetwork(wifiOnly: Boolean): Boolean {
+internal fun rememberVideoNetwork(wifiOnly: Boolean): Boolean {
     val context = LocalContext.current
     var allowed by remember(wifiOnly) { mutableStateOf(allowedNetwork(context, wifiOnly)) }
     LaunchedEffect(wifiOnly) {
@@ -64,7 +65,7 @@ private fun rememberVideoNetwork(wifiOnly: Boolean): Boolean {
 }
 
 @Composable
-private fun rememberVideoForeground(): Boolean {
+internal fun rememberVideoForeground(): Boolean {
     val owner = LocalLifecycleOwner.current
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     DisposableEffect(owner) {
@@ -86,10 +87,8 @@ private fun openYoutube(context: Context, id: String) {
 @Composable
 private fun EmbeddedVideo(id: String, autoplay: Boolean, modifier: Modifier = Modifier) {
     if (!videoIdPattern.matches(id)) return
-    val connection = LocalPlayerConnection.current
     val context = LocalContext.current
     val origin = "https://" + context.packageName
-    LaunchedEffect(id) { connection?.pause() }
     key(id, autoplay) {
         AndroidView(
             modifier = modifier,
@@ -141,95 +140,85 @@ private fun EmbeddedVideo(id: String, autoplay: Boolean, modifier: Modifier = Mo
     }
 }
 
-@Composable
-internal fun OceansVideoPreview(song: SongItem, visible: Boolean, openFeed: () -> Unit) {
-    val (wifiOnly) = rememberPreference(OceansVideoWifiKey, true)
-    val (autoplay) = rememberPreference(OceansVideoAutoplayKey, false)
-    val network = rememberVideoNetwork(wifiOnly)
-    val foreground = rememberVideoForeground()
-    val connection = LocalPlayerConnection.current
-    val musicPlaying = connection?.isPlaying?.collectAsState()?.value == true
-    var manual by remember(song.id) { mutableStateOf(false) }
-    LaunchedEffect(visible, foreground, network) { if (!visible || !foreground || !network) manual = false }
-    val active = visible && foreground && network && (manual || (autoplay && !musicPlaying))
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            OceanSection("Videos para ti")
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = openFeed) { Text("Ver todos") }
-        }
-        if (active) EmbeddedVideo(song.id, autoplay = !manual, modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).aspectRatio(16f / 9f))
-        else Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-            OceanCover(song.thumbnail, Modifier.fillMaxSize())
-            Button(onClick = { manual = true }, enabled = network) { Text("Ver video") }
-        }
-        Text(song.title, style = MaterialTheme.typography.titleMedium)
-        if (!network) Text("Conéctate a una red permitida para ver videos", style = MaterialTheme.typography.bodySmall)
-        if (active) TextButton(onClick = { manual = false; openFeed() }) { Text("Abrir visor vertical") }
-    }
+
+internal object OceansVideoLaunch {
+    var requestedId by mutableStateOf<String?>(null)
 }
 
 @Composable
-internal fun OceansVideoFeed(entries: List<SongItem>, close: () -> Unit) {
+internal fun OceansVideoShelf(title: String, entries: List<SongItem>, visible: Boolean, nav: androidx.navigation.NavController) {
     val videos = remember(entries) { entries.filter { videoIdPattern.matches(it.id) }.distinctBy { it.id } }
     if (videos.isEmpty()) return
     val (wifiOnly) = rememberPreference(OceansVideoWifiKey, true)
     val (autoplay) = rememberPreference(OceansVideoAutoplayKey, false)
     val network = rememberVideoNetwork(wifiOnly)
     val foreground = rememberVideoForeground()
-    val pager = rememberPagerState { videos.size }
-    val scope = rememberCoroutineScope()
+    val connection = LocalPlayerConnection.current
+    val playing = connection?.isPlaying?.collectAsState()?.value == true
+    val sheet = com.mochyy.mochymusic.ui.component.LocalPlayerBottomSheetState.current
+    val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val menu = com.mochyy.mochymusic.ui.component.LocalMenuState.current
     val db = LocalDatabase.current
-    val context = LocalContext.current
-    var playlistSong by remember { mutableStateOf<SongItem?>(null) }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = OceanNavy) {
-            Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = close) { Text("Volver") }
-                    Spacer(Modifier.weight(1f))
-                    Text("Videos", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.weight(1f))
-                    Text("${pager.currentPage + 1}/${videos.size}")
-                }
-                VerticalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { index ->
+    var saveSong by remember { mutableStateOf<SongItem?>(null) }
+    val selected by remember { derivedStateOf {
+        val layout = rowState.layoutInfo
+        layout.visibleItemsInfo.maxByOrNull { minOf(it.offset + it.size, layout.viewportEndOffset) - maxOf(it.offset, layout.viewportStartOffset) }
+            ?.takeIf { (minOf(it.offset + it.size, layout.viewportEndOffset) - maxOf(it.offset, layout.viewportStartOffset)) * 2 > it.size }?.index
+    } }
+    fun playVideo(index: Int) {
+        if (connection == null || !network) return
+        OceansVideoLaunch.requestedId = videos[index].id
+        connection.playQueue(com.mochyy.mochymusic.playback.queues.ListQueue(title,
+            videos.map { it.toMediaItem() }, index))
+        sheet?.expandSoft()
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OceanSection(title)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val cardWidth = (maxWidth * .89f).coerceAtMost(440.dp)
+            androidx.compose.foundation.lazy.LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(videos.size, key = { videos[it].id }) { index ->
                     val song = videos[index]
-                    val current = pager.settledPage == index && pager.currentPage == index && !pager.isScrollInProgress
-                    val saved by remember(song.id) { db.song(song.id) }.collectAsState(initial = null)
-                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                        if (current && foreground && network && playlistSong == null) {
-                            EmbeddedVideo(song.id, autoplay, Modifier.fillMaxWidth().heightIn(min = 200.dp).aspectRatio(16f / 9f))
-                        } else OceanCover(song.thumbnail, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                        Spacer(Modifier.height(20.dp))
-                        Text(song.title, style = MaterialTheme.typography.headlineSmall)
-                        if (!network) Text("Videos no disponibles con esta conexión.")
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = {
-                                scope.launch {
-                                    val metadata = song.toMediaMetadata()
-                                    db.transaction { insert(metadata) }
-                                    // The transaction helper is asynchronous; wait until the song exists.
-                                    val existing = db.song(song.id).first { it != null }?.song
-                                    if (existing != null) db.transaction { update(existing.toggleLike()) }
+                    val preview = autoplay && visible && foreground && network && !playing &&
+                        sheet?.isExpandedOrExpanding != true && selected == index && !rowState.isScrollInProgress && saveSong == null
+                    Column(Modifier.width(cardWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 200.dp).aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                            if (preview) EmbeddedVideo(song.id, true, Modifier.fillMaxSize())
+                            else {
+                                OceanCover(song.thumbnail.ifBlank { "https://i.ytimg.com/vi/${song.id}/hqdefault.jpg" }, Modifier.fillMaxSize())
+                                FilledTonalIconButton(onClick = { playVideo(index) }, enabled = network && connection != null) {
+                                    Icon(androidx.compose.ui.res.painterResource(com.mochyy.mochymusic.R.drawable.play), "Reproducir video")
                                 }
-                            }) { Text(if (saved?.song?.liked == true) "Quitar favorito" else "Favorito") }
-                            TextButton(onClick = { playlistSong = song }) { Text("Guardar") }
-                            TextButton(onClick = { openYoutube(context, song.id) }) { Text("YouTube") }
+                            }
                         }
-                        Text("Desliza fuera del reproductor para cambiar de video", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(song.artists.joinToString { it.name }, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                            if (preview) IconButton(onClick = { playVideo(index) }, enabled = network) {
+                                Icon(androidx.compose.ui.res.painterResource(com.mochyy.mochymusic.R.drawable.play), "Abrir reproductor")
+                            }
+                            IconButton(onClick = { saveSong = song }) {
+                                Icon(androidx.compose.ui.res.painterResource(com.mochyy.mochymusic.R.drawable.add), "Guardar")
+                            }
+                            IconButton(onClick = { menu.show { com.mochyy.mochymusic.ui.menu.YouTubeSongMenu(song, nav, menu::dismiss) } }) {
+                                Icon(androidx.compose.ui.res.painterResource(com.mochyy.mochymusic.R.drawable.more_vert), "Opciones")
+                            }
+                        }
                     }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(enabled = pager.currentPage > 0, onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }) { Text("Anterior") }
-                    TextButton(enabled = pager.currentPage < videos.lastIndex, onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) { Text("Siguiente") }
                 }
             }
         }
     }
-    playlistSong?.let { song ->
+    saveSong?.let { song ->
         AddToPlaylistDialog(isVisible = true, onGetSong = {
-            db.transaction { insert(song.toMediaMetadata()) }
+            db.withTransaction { insert(song.toMediaMetadata()) }
             listOf(song.id)
-        }, onDismiss = { playlistSong = null }, topSongId = song.id, topSongArtworkUrl = song.thumbnail)
+        }, onDismiss = { saveSong = null }, topSongId = song.id, topSongArtworkUrl = song.thumbnail)
     }
 }

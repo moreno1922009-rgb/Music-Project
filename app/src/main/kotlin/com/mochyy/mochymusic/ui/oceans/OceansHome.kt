@@ -140,12 +140,15 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
     val preferred = (top.map { Triple(it.id, it.title, it.thumbnailUrl) } + taste.artists.map { Triple(it.id, it.title, it.thumbnail) }).distinctBy { it.first }.take(8)
     val recommendations = clean(feed.songs + discovery.orEmpty().map { it.recommendation } + categories.orEmpty().flatMap { it.items }).filterIsInstance<SongItem>()
     val homeState = rememberLazyListState()
-    val videoEntries = clean(feed.newVideos + feed.videos + videoRow.orEmpty().map { it.item }).filterIsInstance<SongItem>().filter { it.isVideoSong }.take(24)
-    var videoFeed by remember { mutableStateOf<List<SongItem>>(emptyList()) }
-    val previewVisible by remember { derivedStateOf {
+    val trendingVideos = clean(feed.popular + videoRow.orEmpty().map { it.item }).filterIsInstance<SongItem>().filter { it.isVideoSong }.take(16)
+    val newVideos = clean(feed.newVideos).filterIsInstance<SongItem>().filter { it.isVideoSong }.take(16)
+    val otherIds = (trendingVideos + newVideos).map { it.id }.toSet()
+    val personalVideos = clean(feed.videos).filterIsInstance<SongItem>().filter { it.isVideoSong && it.id !in otherIds }.take(16)
+    val activeVideoShelf by remember { derivedStateOf {
         val layout = homeState.layoutInfo
-        layout.visibleItemsInfo.any { it.key == "oceans_video_preview" && it.size > 0 &&
-            (minOf(it.offset + it.size, layout.viewportEndOffset) - maxOf(it.offset, layout.viewportStartOffset)) * 2 > it.size }
+        layout.visibleItemsInfo.filter { it.key in setOf("video_trending", "video_new", "video_personal") && it.size > 0 }
+            .maxByOrNull { minOf(it.offset + it.size, layout.viewportEndOffset) - maxOf(it.offset, layout.viewportStartOffset) }
+            ?.takeIf { (minOf(it.offset + it.size, layout.viewportEndOffset) - maxOf(it.offset, layout.viewportStartOffset)) * 2 > it.size }?.key
     } }
     OceanPage("", state = homeState, heading = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,6 +179,9 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             }
             if (failed && feed == TasteFeed() && !offline) item { TextButton(onClick = { refresh++ }) { Text("Reintentar sugerencias") } }
             if (recommendations.isNotEmpty()) item { OceanHomeShelf("Sugerencias para ti", recommendations.take(24), ::open) }
+            if (!offline && trendingVideos.isNotEmpty()) item(key = "video_trending") {
+                OceansVideoShelf("Videos musicales en tendencia", trendingVideos, activeVideoShelf == "video_trending", nav)
+            }
             if (feed.genres.isNotEmpty()) item { OceanHomeShelf("De tus géneros favoritos", clean(feed.genres), ::open) }
             if (recent.isNotEmpty()) item {
                 OceanSection("Sigue escuchando")
@@ -199,12 +205,14 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             if (feed.popularAlbums.isNotEmpty()) item { OceanHomeShelf("Álbumes populares", clean(feed.popularAlbums), ::open) }
             val releases = clean(explore?.newReleaseAlbums.orEmpty())
             if (releases.isNotEmpty()) item { OceanHomeShelf("Nuevos lanzamientos", releases, ::open) }
-            if (!offline && videoEntries.isNotEmpty()) item(key = "oceans_video_preview") {
-                OceansVideoPreview(videoEntries.first(), previewVisible && videoFeed.isEmpty()) { videoFeed = videoEntries }
+            if (!offline && newVideos.isNotEmpty()) item(key = "video_new") {
+                OceansVideoShelf("Lo último: videos musicales", newVideos, activeVideoShelf == "video_new", nav)
+            }
+            if (!offline && personalVideos.isNotEmpty()) item(key = "video_personal") {
+                OceansVideoShelf("Videos para ti", personalVideos, activeVideoShelf == "video_personal", nav)
             }
         }
     }
-    if (videoFeed.isNotEmpty()) OceansVideoFeed(videoFeed) { videoFeed = emptyList() }
 }
 
 @Composable
