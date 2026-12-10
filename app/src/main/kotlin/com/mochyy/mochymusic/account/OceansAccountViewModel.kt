@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mochyy.mochymusic.utils.SecretVault
 import com.mochyy.mochymusic.utils.Pkce
+import com.mochyy.mochymusic.ui.oceans.OceansTasteSync
 import java.io.File
 import java.io.FileNotFoundException
 import kotlinx.coroutines.*
@@ -32,6 +33,32 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         private set
     var restoreFailed by mutableStateOf(false)
         private set
+
+    var tasteSyncStatus by mutableStateOf<String?>(null)
+        private set
+
+    fun syncTaste() = perform {
+        val current = session ?: return@perform
+        val active = if (current.expiresAt <= System.currentTimeMillis() + 30_000) {
+            OceansSupabase.refresh(current.refresh).also {
+                storeEncrypted(file, it.refresh, domain)
+                session = it
+            }
+        } else current
+        synchronizeTaste(active)
+    }
+
+    private suspend fun synchronizeTaste(active: OceansSupabase.Session) {
+        tasteSyncStatus = "Sincronizando gustos…"
+        try {
+            OceansTasteSync.sync(getApplication<Application>(), active)
+            tasteSyncStatus = "Gustos sincronizados"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            tasteSyncStatus = "Sincronización pendiente. Tus gustos locales se conservan."
+        }
+    }
 
     private val file = AtomicFile(File(app.noBackupFilesDir, "oceans-auth-session"))
     private val domain = "oceans_account:${OceansSupabase.project}"
@@ -161,6 +188,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         avatarUrl = null
         restoreFailed = false
         number = null
+        tasteSyncStatus = null
         page = Page.SignIn
         if (previous != null) {
             try {
@@ -182,6 +210,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         signedIn = true
         restoreFailed = false
         page = Page.SignIn
+        synchronizeTaste(active)
         number = OceansSupabase.pass(active.access)
     }
 

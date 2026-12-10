@@ -92,6 +92,10 @@ internal fun OceansAccount(
         if (vm.signedIn) {
             item {
                 OceanRow(vm.displayName ?: "Tu cuenta", "Perfil Oceans", vm.avatarUrl, true)
+                if (vm.signedIn) {
+                    OceanRow("Sincronización musical", vm.tasteSyncStatus ?: "Sincroniza tus artistas y géneros con la nube.")
+                    TextButton(onClick = vm::syncTaste, enabled = !vm.busy) { Text("Sincronizar ahora") }
+                }
                 val number = vm.number
                 if (number != null) {
                     OceanRow("Pase Oceans #${number.toString().padStart(6, '0')}", showArtwork = true)

@@ -33,9 +33,9 @@ import kotlinx.serialization.json.Json
 
 internal const val OceansTasteRoute = "oceans_taste"
 internal val OceansWelcomeSeenKey = booleanPreferencesKey("oceans_welcome_seen")
-private fun artistKey(user: String?) = stringPreferencesKey("oceans_taste_artists_" + (user ?: "guest"))
-private fun genreKey(user: String?) = stringPreferencesKey("oceans_taste_genres_" + (user ?: "guest"))
-private val tasteJson = Json { ignoreUnknownKeys = true }
+internal fun artistKey(user: String?) = stringPreferencesKey("oceans_taste_artists_" + (user ?: "guest"))
+internal fun genreKey(user: String?) = stringPreferencesKey("oceans_taste_genres_" + (user ?: "guest"))
+internal val tasteJson = Json { ignoreUnknownKeys = true }
 internal data class OceansTaste(val artists: List<ArtistItem> = emptyList(), val genres: List<String> = emptyList()) {
     val complete get() = artists.distinctBy { it.id }.size >= 5 && genres.distinct().size >= 3
 }
@@ -132,7 +132,9 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
                         store.edit {
                             it[artistKey(user)] = chosenJson
                             it[genreKey(user)] = tasteJson.encodeToString(selectedGenres)
+                            if (user != null) it[tastePendingKey(user)] = true
                         }
+                        if (user != null) account.syncTaste()
                         nav.navigateUp()
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (_: Exception) { error = true }

@@ -75,6 +75,13 @@ internal object OceansSupabase {
     suspend fun pass(access: String): Long =
         send("/rest/v1/rpc/oceans_my_pass", access = access).jsonPrimitive.long
 
+    suspend fun readTaste(access: String): JsonElement =
+        send("/rest/v1/rpc/oceans_read_taste", access = access)
+
+    suspend fun saveTaste(access: String, artists: String, genres: String) {
+        send("/rest/v1/rpc/oceans_save_taste", "artist_json" to artists, "genre_json" to genres, access = access)
+    }
+
     private suspend fun verify(email: String, code: String, type: String): Session =
         send("/auth/v1/verify", "email" to email, "token" to code, "type" to type).session()
 
