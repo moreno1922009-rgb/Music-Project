@@ -513,7 +513,7 @@ fun LyricsGlowLine(
                 words = parts.backingWords,
                 positionProvider = positionProvider,
                 waveAmplitudeProvider = { if (waveEnabled && !suppressEffectsProvider()) waveAmplitudeState.value else 0f },
-                sweep = sweepActive,
+                sweep = !words.isNullOrEmpty() && litOrLingering,
 
                 expandProvider = { waveAmplitudeState.value },
                 highBloom = highBloom,
