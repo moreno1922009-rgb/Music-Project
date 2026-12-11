@@ -11,6 +11,12 @@ import com.mochyy.mochymusic.ui.oceans.OceansTasteSync
 import java.io.File
 import java.io.FileNotFoundException
 import kotlinx.coroutines.*
+import com.mochyy.mochymusic.db.MusicDatabase
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -39,22 +45,51 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     var librarySyncStatus by mutableStateOf<String?>(null)
         private set
 
-    fun syncLibrary(database: com.mochyy.mochymusic.db.MusicDatabase) = perform {
+    private val libraryLock = Mutex()
+    private val libraryOwner = AtomicFile(File(app.noBackupFilesDir, "oceans-library-owner"))
+
+    // The first merge needs the account holder's choice on a shared tablet.
+    // Once linked, resume with a fresh read and coalesce bursts of Room writes.
+    @OptIn(FlowPreview::class)
+    suspend fun watchLibrary(database: MusicDatabase, id: String) {
+        val retry = flow {
+            while (currentCoroutineContext().isActive) {
+                delay(90_000)
+                emit(Unit)
+            }
+        }
+        val edits = database.oceansLibraryChanges().map { Unit }.debounce(2500L)
+        merge(retry, edits).conflate().collect {
+            while (busy && userId == id) delay(500)
+            if (userId != id) return@collect
+            val linked = withContext(Dispatchers.IO) {
+                runCatching { libraryOwner.readFully().decodeToString() }.getOrNull() == id
+            }
+            if (linked) synchronizeLibrary(database, id)
+        }
+    }
+
+    fun syncLibrary(database: MusicDatabase) = perform {
+        val id = userId ?: return@perform
         librarySyncStatus = "Sincronizando biblioteca…"
-        try {
-            val active = activeSession() ?: return@perform
-            librarySyncStatus = when (OceansLibrarySync.sync(getApplication<Application>(), database, active)) {
-                OceansLibrarySync.Result.Saved -> "Biblioteca sincronizada"
+        synchronizeLibrary(database, id)
+    }
+
+    private suspend fun synchronizeLibrary(database: MusicDatabase, id: String) = libraryLock.withLock {
+        val result = try {
+            val active = activeSession(id) ?: return@withLock
+            when (OceansLibrarySync.sync(getApplication<Application>(), database, active)) {
+                OceansLibrarySync.Result.Saved -> "Biblioteca al día"
                 OceansLibrarySync.Result.DifferentAccount ->
                     "La biblioteca de este dispositivo está vinculada a otra Cuenta Oceans."
-                OceansLibrarySync.Result.Conflict ->
-                    "La biblioteca cambió en otro equipo. Puedes reintentar."
+                OceansLibrarySync.Result.Conflict -> "Cambios pendientes. Oceans volverá a intentarlo."
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            librarySyncStatus = "Sincronización pendiente. Tu biblioteca local se conserva."
+            "Sincronización pendiente. Tu biblioteca local se conserva."
         }
+        if (userId == id) librarySyncStatus = result
     }
 
     var tasteSyncStatus by mutableStateOf<String?>(null)

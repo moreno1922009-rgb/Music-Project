@@ -50,7 +50,7 @@ internal fun OceansAccount(
         AlertDialog(
             onDismissRequest = { confirmLibrarySync = false },
             title = { Text("Sincronizar mi biblioteca") },
-            text = { Text("Se combinarán tus canciones en línea, favoritos y playlists con esta Cuenta Oceans. Los archivos locales se conservan en este dispositivo.") },
+            text = { Text("Tus canciones en línea, favoritos y playlists se combinarán con esta cuenta. Oceans sincronizará los cambios mientras uses la app. Los archivos locales se quedan en este dispositivo.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLibrarySync = false

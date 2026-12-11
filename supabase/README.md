@@ -22,7 +22,7 @@ Establece **Site URL** en la URL HTTPS real del proyecto web. Si falta el retorn
 
 ## Biblioteca de cuenta
 
-Aplica también `migrations/202612090001_oceans_music_tastes.sql` y `migrations/202612110001_oceans_library_snapshots.sql` en desarrollo. Este cliente conserva la última instantánea confirmada para comparar las ediciones hechas sin red y reintenta al recibir una revisión en conflicto. La primera sincronización combina las colecciones. Cada cuenta puede acceder solo a su instantánea mediante los RPC autenticados. La biblioteca local queda vinculada a la primera cuenta que la sincronice.
+Aplica también `migrations/202612090001_oceans_music_tastes.sql` y `migrations/202612110001_oceans_library_snapshots.sql` en desarrollo. Este cliente conserva la última instantánea confirmada para comparar las ediciones hechas sin red y reintenta al recibir una revisión en conflicto. La primera sincronización combina las colecciones. Cada cuenta puede acceder solo a su instantánea mediante los RPC autenticados. En Cuenta Oceans, pulsa **Sincronizar biblioteca** para confirmar a qué cuenta se vinculan los datos locales. Tras el primer vínculo, Oceans comprueba los cambios al abrir la app y agrupa las ediciones locales durante 2,5 segundos. Mientras la app está en primer plano, vuelve a consultar la cuenta cada 90 segundos. Al cerrar sesión, deja de sincronizar. Otra cuenta no puede subir la biblioteca vinculada. Los archivos de música y las portadas locales requieren una copia local.
 
 Las portadas HTTPS pueden viajar con la biblioteca. Conserva el ZIP y comprueba las portadas locales y las descargas en Android por separado. Si una playlist borrada en remoto contiene archivos o una portada de este dispositivo, Oceans conserva la copia local.
 

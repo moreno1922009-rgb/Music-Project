@@ -1,4 +1,4 @@
-# Oceans v0.2.0
+# Oceans para Android
 
 Oceans is an Android music player adapted from [Mochy Music by realidkroo](https://github.com/realidkroo/Mochy-Music). See NOTICE for the pinned source and Oceans asset credits.
 
@@ -17,10 +17,14 @@ Abre Oceans desde **Multimedia** después de instalar.
 
 ## Descargas de Oceans para Android
 
-Compilaciones de prueba (debug), de la más nueva a la más antigua. Si solo quieres probar la última, elige **v0.4.0 beta.1**.
+**Si usas la beta 0.5.0, conserva la aplicación instalada.** En Ajustes → Almacenamiento → Exportar datos de usuario, guarda el ZIP fuera de la app. Conserva esa copia hasta comprobar tus canciones, favoritos y playlists en la nueva versión. Si Android pide desinstalar, cancela la instalación.
+
+La tabla conserva las descargas anteriores en orden de publicación. Las APK antiguas son compilaciones de prueba.
 
 | Versión | APK | Cambios y código correspondiente |
 | --- | --- | --- |
+| **v0.6.0** | En verificación · APK pendiente | Cambios en la intro, los estilos de letras, Almacenamiento y la recuperación de la biblioteca. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/oceans/v0.6.0) · [Pruebas](https://github.com/moreno1922009-rgb/Music-Project/actions?query=branch%3Aoceans%2Fv0.6.0) |
+| **v0.5.0 beta** | Sin descarga verificada | La beta distribuida puede mostrar la versión interna 0.4.0-beta.2. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/5f45cff08408c9b54a458dba22d98988de0f3af6) |
 | **v0.4.0 beta.1** | [APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.4.0-beta.1/Oceans-v0.4.0-beta.1-arm64-debug.apk) · [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.4.0-beta.1/Oceans-v0.4.0-beta.1-universal-debug.apk) | Corrección de renderizado al abrir en tablet. ARM64 para Redmi Pad Pro. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/refs/tags/v0.4.0-beta.1) |
 | **v0.4.0 beta** | [Descargar APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.4.0-beta/Oceans-v0.4.0-beta-universal-debug.apk) | Teléfonos, tablets y Google TV. Incluye recomendaciones, paletas y Cuenta Oceans. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/refs/tags/v0.4.0-beta) |
 | **v0.3.0** | [Descargar APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.3.0/Oceans-v0.3.0-arm64-debug.apk) | Nueva barra adaptable con progreso interactivo. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/v0.3.0) |

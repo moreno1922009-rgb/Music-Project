@@ -74,6 +74,9 @@ class MusicDatabase(
         speedDialDao.insert(item)
     }
 
+    fun oceansLibraryChanges() =
+        delegate.invalidationTracker.createFlow("song", "playlist", "playlist_song_map")
+
     val openHelper: SupportSQLiteOpenHelper
         get() = delegate.openHelper
 

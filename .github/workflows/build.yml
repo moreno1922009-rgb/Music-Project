@@ -12,6 +12,21 @@ env:
   OCEANS_SUPABASE_PUBLISHABLE_KEY: sb_publishable_uh8lySaFlnJ80KmPEDN1Xw_s1UgMuPu
 
 jobs:
+  signing:
+    name: Distribution signing readiness
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          READY: ${{ secrets.OCEANS_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_ALIAS != '' && secrets.KEY_PASSWORD != '' }}
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          if [[ "$READY" != true ]]; then
+            echo "::warning::Falta configurar la firma estable de Oceans. Solo se ejecutarán las pruebas."
+          fi
+
   builds:
     name: Build Oceans CI for ${{ matrix.abi }}
     runs-on: ubuntu-latest
@@ -163,3 +178,91 @@ jobs:
           phase importLibrary
           phase verifyLibrary
           phase verifyLibrary
+
+  signed:
+    name: Signed Oceans candidate
+    needs: [signing, builds]
+    if: needs.signing.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - name: Use the installed SDK command line tools
+        run: |
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Prepare project toolchain for the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/oceans-repositories.init.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement.resolutionStrategy.eachPlugin {
+                  if (requested.id.id == "com.google.dagger.hilt.android" && requested.version) {
+                      useModule("com.google.dagger:hilt-android-gradle-plugin:" + requested.version)
+                  }
+              }
+              settings.pluginManagement.repositories {
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+          }
+          beforeProject { project ->
+              project.buildscript.repositories {
+                  google()
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+              }
+          }
+          GRADLE
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
+            if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+              sdkmanager --install 'platforms;android-37.0'
+            fi
+            cp -a "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+            rm -f "$ANDROID_HOME/platforms/android-37/package.xml"
+            sed -i 's/^AndroidVersion.ApiLevel=37\.0$/AndroidVersion.ApiLevel=37/' "$ANDROID_HOME/platforms/android-37/source.properties"
+          fi
+      - name: Build both release architectures with one stable signing identity
+        env:
+          KEYSTORE_DATA: ${{ secrets.OCEANS_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p app/keystore verified
+          trap 'rm -f app/keystore/release.keystore' EXIT
+          printf '%s' "$KEYSTORE_DATA" | base64 --decode > app/keystore/release.keystore
+          unset KEYSTORE_DATA
+          ./gradlew :app:assembleArm64FossRelease :app:assembleUniversalFossRelease --no-daemon -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          for arch in arm64 universal; do
+            apk=$(find app/build/outputs/apk -name "*-$arch-foss-release.apk" -print -quit)
+            "$signer" verify --print-certs "$apk" > "$RUNNER_TEMP/$arch.txt"
+            grep 'certificate SHA-256 digest:' "$RUNNER_TEMP/$arch.txt" > "$RUNNER_TEMP/$arch.sha"
+            if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/$arch.txt"; then exit 1; fi
+            "$(dirname "$signer")/aapt" dump badging "$apk" | grep -F "package: name='app.oceans.music.next' versionCode='78' versionName='0.6.0'"
+            cp "$apk" "verified/Oceans-v0.6.0-$arch.apk"
+          done
+          cmp "$RUNNER_TEMP/arm64.sha" "$RUNNER_TEMP/universal.sha"
+          cd verified
+          sha256sum *.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Oceans-v0.6.0-signed
+          path: verified/
+          if-no-files-found: error
+          compression-level: 0

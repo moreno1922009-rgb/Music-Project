@@ -103,6 +103,9 @@ object TransferRestore {
             runBlocking { context.dataStore.edit { TransferArchive.jsonIntoPreferences(json, it) } }
         }
         replaceDatabase(context.getDatabasePath(InternalDatabase.DB_NAME), File(staging, TransferArchive.LibraryEntry))
+        // A restored snapshot is not a sequence of removals made on this device.
+        // The next sync must merge it with the cloud, retaining the account binding.
+        android.util.AtomicFile(File(context.noBackupFilesDir, "oceans-library-baseline")).delete()
         markOnboardedOnThisInstall(context)
         File(context.noBackupFilesDir, NoteName).writeText(ready.toString())
     }

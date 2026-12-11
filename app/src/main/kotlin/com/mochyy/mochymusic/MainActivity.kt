@@ -709,6 +709,14 @@ class MainActivity : ComponentActivity() {
                 }
                 val account: com.mochyy.mochymusic.account.OceansAccountViewModel =
                     androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = this@MainActivity)
+                val linkedUser = account.userId
+                LaunchedEffect(linkedUser, database) {
+                    if (linkedUser != null && !isTelevision()) {
+                        this@MainActivity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                            account.watchLibrary(database, linkedUser)
+                        }
+                    }
+                }
                 val oceansHandoff = com.mochyy.mochymusic.ui.oceans.rememberOceansHandoff(account, playerConnection)
                 val tastePrefs by this@MainActivity.applicationContext.dataStore.data.collectAsState(initial = null)
                 val tasteReady = tastePrefs?.let {
