@@ -143,7 +143,9 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
                     when {
                         words.any { it == term } -> 3
                         words.any { it.startsWith(term) } -> 2
-                        term.length >= 3 && words.any { nearOceanWord(term, it.take(term.length)) } -> 1
+                        term.length >= 3 && words.any { word ->
+                            (-1..1).any { adjustment -> nearOceanWord(term, word.take(term.length + adjustment)) }
+                        } -> 1
                         else -> 0
                     }
                 }
