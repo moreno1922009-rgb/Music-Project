@@ -48,6 +48,8 @@ internal enum class OceansShortcut(val label: String) {
 @Composable
 internal fun OceansVinyl(connection: PlayerConnection, artwork: String?, mediaId: String, spinning: Boolean) {
     val progress = connection.progressState.collectAsState()
+    val accent = OceanCyan
+    val panel = OceanPanel
     val angle = remember(mediaId) { Animatable(0f) }
     var pending by remember(mediaId) { mutableStateOf<Float?>(null) }
     LaunchedEffect(angle, spinning) {
@@ -68,9 +70,9 @@ internal fun OceansVinyl(connection: PlayerConnection, artwork: String?, mediaId
                 drawCircle(Color(0xFF081120))
                 repeat(28) { i ->
                     val ring = size.minDimension * (.49f - i * .010f)
-                    drawCircle(OceanCyan.copy(alpha = .15f), radius = ring, style = Stroke(1.dp.toPx()))
+                    drawCircle(accent.copy(alpha = .15f), radius = ring, style = Stroke(1.dp.toPx()))
                 }
-                drawArc(OceanCyan.copy(alpha = .30f), -22f, 51f, false, style = Stroke(2.dp.toPx()))
+                drawArc(accent.copy(alpha = .30f), -22f, 51f, false, style = Stroke(2.dp.toPx()))
             }
             OceanCover(artwork, Modifier.size(diameter * .44f).clip(CircleShape).graphicsLayer { rotationZ = angle.value })
             Canvas(Modifier.size(12.dp)) { drawCircle(Color(0xFF081120)) }
@@ -98,12 +100,12 @@ internal fun OceansVinyl(connection: PlayerConnection, artwork: String?, mediaId
             val end = Offset(size.width * (.86f - .36f * f), size.height * (.70f + f * .10f))
             drawLine(Color(0xFFA9CDE0), pivot, bend, strokeWidth = 4.dp.toPx())
             drawLine(Color(0xFFA9CDE0), bend, end, strokeWidth = 4.dp.toPx())
-            drawCircle(OceanCyan, 5.dp.toPx(), end)
-            drawCircle(OceanPanel, 9.dp.toPx(), pivot)
-            drawCircle(OceanCyan, 9.dp.toPx(), pivot, style = Stroke(1.dp.toPx()))
+            drawCircle(accent, 5.dp.toPx(), end)
+            drawCircle(panel, 9.dp.toPx(), pivot)
+            drawCircle(accent, 9.dp.toPx(), pivot, style = Stroke(1.dp.toPx()))
         }
         pending?.let { value ->
-            Surface(Modifier.align(Alignment.BottomCenter), color = OceanPanel, shape = RoundedCornerShape(12.dp)) {
+            Surface(Modifier.align(Alignment.BottomCenter), color = panel, shape = RoundedCornerShape(12.dp)) {
                 Text(makeTimeString((value * progress.value.duration.coerceAtLeast(0L)).toLong()), Modifier.padding(10.dp))
             }
         }
