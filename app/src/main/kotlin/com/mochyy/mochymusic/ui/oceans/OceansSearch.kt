@@ -20,6 +20,16 @@ import com.mochyy.mochymusic.constants.PauseSearchHistoryKey
 import com.mochyy.mochymusic.ui.menu.AddToPlaylistDialog
 import com.music.innertube.models.YTItem
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import com.mochyy.mochymusic.constants.OfflineModeKey
+import com.mochyy.mochymusic.constants.HideExplicitKey
+import com.mochyy.mochymusic.utils.rememberPreference
+import com.music.innertube.YouTube
+import java.text.Normalizer
+import java.util.Locale
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import androidx.compose.foundation.lazy.LazyRow
@@ -93,11 +103,73 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
     val db = LocalDatabase.current
     var saveSong by remember { mutableStateOf<SongItem?>(null) }
     val playingId = player?.mediaMetadata?.collectAsState()?.value?.id
+    val (offline) = rememberPreference(OfflineModeKey, false)
+    val (hideExplicit) = rememberPreference(HideExplicitKey, false)
+    var library by remember(db) { mutableStateOf<List<com.mochyy.mochymusic.db.entities.Song>>(emptyList()) }
+    LaunchedEffect(db) { library = withContext(Dispatchers.IO) { db.oceansLibrarySongs() } }
+    val query = input.trim()
+    var online by remember { mutableStateOf<Pair<String, List<SongItem>>?>(null) }
+    LaunchedEffect(query, offline, hideExplicit) {
+        online = null
+        if (query.isEmpty() || offline) return@LaunchedEffect
+        delay(300)
+        val response = YouTube.search(query, FILTER_SONG)
+        response.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        online = query to response.getOrNull()?.items.orEmpty().filterIsInstance<SongItem>()
+            .filter { !hideExplicit || !it.explicit }.take(8)
+    }
+    val localMatches by produceState(
+        "" to emptyList<OceanSearchHit>(), query, library, recent, hideExplicit,
+    ) {
+        value = query to if (query.isBlank()) emptyList() else withContext(Dispatchers.Default) {
+            val terms = oceanSearchWords(query)
+            if (terms.isEmpty()) return@withContext emptyList()
+            val candidates = recent.filterIsInstance<SongItem>().filter { !hideExplicit || !it.explicit }.map { item ->
+                OceanSearchHit(item.id, item.title, item.artists.joinToString { it.name }, item.thumbnail, item)
+            } + library.filter { !hideExplicit || !it.song.explicit }.map { song ->
+                OceanSearchHit(song.song.id, song.song.title, song.artists.joinToString { it.name }, song.song.thumbnailUrl, local = song)
+            }
+            candidates.distinctBy { it.id }.mapNotNull { hit ->
+                val words = oceanSearchWords("${hit.title} ${hit.artist}")
+                val ranks = terms.map { term ->
+                    when {
+                        words.any { it == term } -> 3
+                        words.any { it.startsWith(term) } -> 2
+                        term.length >= 3 && words.any { nearOceanWord(term, it.take(term.length)) } -> 1
+                        else -> 0
+                    }
+                }
+                if (ranks.any { it == 0 }) null else hit to ranks.sum()
+            }.sortedByDescending { it.second }.take(5).map { it.first }
+        }
+    }
+    val suggestions = ((localMatches.second.takeIf { localMatches.first == query }.orEmpty()) +
+        online?.second.orEmpty().takeIf { online?.first == query }.orEmpty().map { item ->
+            OceanSearchHit(item.id, item.title, item.artists.joinToString { it.name }, item.thumbnail, item)
+        }).distinctBy { it.id }.take(5)
     OceanPage("", heading = {
         OceanSearchField(input, { input = it }) { nav.navigate(searchRoute(it)); input = "" }
     }) {
-        if (recent.isNotEmpty()) item { OceanSection("Recientes") }
-        items(recent, key = { it.id }) { entry ->
+        if (query.isNotEmpty()) {
+            item { OceanSection("Sugerencias") }
+            items(suggestions, key = { "suggestion-${it.id}" }) { hit ->
+                OceanRow(hit.title, hit.artist, hit.artwork, true, onClick = {
+                    hit.remote?.let { song ->
+                        record(song)
+                        player?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                    }
+                    hit.local?.let { song ->
+                        player?.playQueue(com.mochyy.mochymusic.playback.queues.ListQueue(
+                            hit.title, listOf(song.toMediaItem()), 0))
+                    }
+                })
+            }
+            if (suggestions.isEmpty() && !offline && online?.first != query) {
+                item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            }
+        }
+        if (query.isBlank() && recent.isNotEmpty()) item { OceanSection("Recientes") }
+        items(recent.takeIf { query.isBlank() }.orEmpty(), key = { it.id }) { entry ->
             val song = entry as? SongItem
             val subtitle = if (song != null) "Canción · " + song.artists.joinToString { it.name } else "Artista"
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
@@ -126,7 +198,7 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
                 }
             }
         }
-        if (recent.isNotEmpty()) item {
+        if (query.isBlank() && recent.isNotEmpty()) item {
             TextButton(onClick = { scope.launch { store.edit { it.remove(key) } } }) { Text("Borrar historial") }
         }
     }
@@ -229,4 +301,29 @@ private fun OceanSearchField(input: String, onInput: (String) -> Unit, onSearch:
             }
         },
     )
+}
+
+private data class OceanSearchHit(
+    val id: String, val title: String, val artist: String, val artwork: String?,
+    val remote: SongItem? = null,
+    val local: com.mochyy.mochymusic.db.entities.Song? = null,
+)
+
+private val oceanAccents = Regex("\\p{M}+")
+private val oceanWordBreak = Regex("[^\\p{L}\\p{N}]+")
+
+private fun oceanSearchWords(value: String) = Normalizer.normalize(value, Normalizer.Form.NFD)
+    .replace(oceanAccents, "").lowercase(Locale.ROOT).split(oceanWordBreak).filter { it.isNotEmpty() }
+
+private fun nearOceanWord(a: String, b: String): Boolean {
+    if (kotlin.math.abs(a.length - b.length) > 1) return false
+    val i = (0 until minOf(a.length, b.length)).firstOrNull { a[it] != b[it] } ?: return true
+    return when {
+        a.length > b.length -> a.substring(i + 1) == b.substring(i)
+        b.length > a.length -> a.substring(i) == b.substring(i + 1)
+        a.substring(i + 1) == b.substring(i + 1) -> true
+        i + 1 < a.length -> a[i] == b[i + 1] && a[i + 1] == b[i] &&
+            a.substring(i + 2) == b.substring(i + 2)
+        else -> false
+    }
 }

@@ -4,6 +4,17 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.res.painterResource
+import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
+import com.mochyy.mochymusic.ui.screens.devices.rememberDevicesLink
+import com.mochyy.mochymusic.ui.screens.devices.showDeviceIntegration
+import com.mochyy.mochymusic.ui.player.LikeBurstState
+import com.mochyy.mochymusic.ui.player.LikeBurstOverlay
+import com.mochyy.mochymusic.ui.player.LikeSlot
+import com.mochyy.mochymusic.ui.player.likeButtonTarget
+import com.mochyy.mochymusic.LocalDatabase
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -30,6 +41,7 @@ import com.mochyy.mochymusic.ui.player.YouTubeVideoBackground
 import com.mochyy.mochymusic.ui.player.rememberSongVideoLookup
 import com.mochyy.mochymusic.ui.player.QueueScreen
 import com.mochyy.mochymusic.ui.player.menu.LyricsProviderSheet
+import com.mochyy.mochymusic.ui.menu.AddToPlaylistDialog
 import com.mochyy.mochymusic.ui.player.menu.PlayerActionMenu
 import com.mochyy.mochymusic.utils.makeTimeString
 import com.mochyy.mochymusic.utils.rememberEnumPreference
@@ -37,6 +49,7 @@ import com.mochyy.mochymusic.utils.rememberPreference
 
 private enum class PlayerPanel { Cover, Video, Lyrics, Queue }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
     val connection = LocalPlayerConnection.current ?: return
@@ -49,6 +62,18 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
     val (background) = rememberEnumPreference(FlagshipBackgroundStyleKey, PlayerBackgroundStyle.AMBIENT)
     val duration = if (motion) (270 / animationSpeed.coerceIn(0.5f, 2f)).toInt() else 0
     var panel by rememberSaveable { mutableStateOf(PlayerPanel.Cover) }
+    val (playerStyle, setPlayerStyle) = rememberEnumPreference(OceansPlayerStyleKey, OceansPlayerStyle.Default)
+    val (lyricsStyle) = rememberEnumPreference(OceansLyricStyleKey, OceansLyricStyle.Classic)
+    val (leftShortcut, setLeftShortcut) = rememberEnumPreference(OceansShortcutLeftKey, OceansShortcut.Lyrics)
+    val (rightShortcut, setRightShortcut) = rememberEnumPreference(OceansShortcutRightKey, OceansShortcut.Queue)
+    val like = remember { LikeBurstState() }
+    val sheets = LocalZoomOutOverlayState.current
+    val devices = rememberDevicesLink()
+    val database = LocalDatabase.current
+    var styleMenu by remember { mutableStateOf(false) }
+    var editingShortcut by remember { mutableStateOf<Int?>(null) }
+    var advancedMenu by remember { mutableStateOf(false) }
+    var addToPlaylist by remember { mutableStateOf<com.mochyy.mochymusic.models.MediaMetadata?>(null) }
     val metadata by connection.mediaMetadata.collectAsState()
     val (wifiOnly) = rememberPreference(OceansVideoWifiKey, true)
     val (offline) = rememberPreference(OfflineModeKey, false)
@@ -74,6 +99,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
 
     fun openRoute(route: String) {
         menu = false
+        advancedMenu = false
         state.collapseSoft()
         nav.navigate(route) { launchSingleTop = true }
     }
@@ -97,7 +123,18 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DockButton(R.drawable.expand_more, "Cerrar reproductor", state::collapseSoft)
                     Text("En reproducción", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Color.White)
-                    DockButton(R.drawable.equalizer, "Audio Lab", { openRoute("audio_lab") })
+                    Box {
+                        TextButton(onClick = { styleMenu = true }) { Text(playerStyle.label) }
+                        DropdownMenu(expanded = styleMenu, onDismissRequest = { styleMenu = false }) {
+                            OceansPlayerStyle.entries.forEach { style ->
+                                DropdownMenuItem(text = { Text(style.label) }, onClick = {
+                                    setPlayerStyle(style)
+                                    panel = PlayerPanel.Cover
+                                    styleMenu = false
+                                })
+                            }
+                        }
+                    }
                     DockButton(R.drawable.more_vert, "Opciones", { menu = true })
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -110,7 +147,22 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                     }
                     val details: @Composable (PlayerPanel, Modifier) -> Unit = { page, modifier ->
                         when (page) {
-                            PlayerPanel.Cover -> artwork()
+                            PlayerPanel.Cover -> when (playerStyle) {
+                                OceansPlayerStyle.Default -> artwork()
+                                OceansPlayerStyle.Vintage -> {
+                                    if (foreground && state.isExpandedOrExpanding) {
+                                        OceansVinyl(connection, track.thumbnailUrl, track.mediaId, transport.isPlaying && motion)
+                                    } else artwork()
+                                }
+                                OceansPlayerStyle.Stage -> LyricsScreen(
+                                    onClose = { setPlayerStyle(OceansPlayerStyle.Default) }, screenHeight = screenHeight,
+                                    contentBottomInset = 0.dp, showHeader = false, onSwitchSource = { sources = true },
+                                    modifier = modifier.fillMaxSize(), oceanStyle = OceansLyricStyle.Cinema,
+                                )
+                                OceansPlayerStyle.Pulse -> if (foreground && state.isExpandedOrExpanding) {
+                                    OceansPulse(track.thumbnailUrl, transport.isPlaying && motion)
+                                } else artwork()
+                            }
                             PlayerPanel.Video -> Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                                 .clip(RoundedCornerShape(10.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
                                 if (videoAllowed && lookup.video != null) {
@@ -131,7 +183,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                             PlayerPanel.Lyrics -> LyricsScreen(
                                 onClose = { panel = PlayerPanel.Cover }, screenHeight = screenHeight,
                                 contentBottomInset = 0.dp, showHeader = false, onSwitchSource = { sources = true },
-                                modifier = modifier.fillMaxSize(),
+                                modifier = modifier.fillMaxSize(), oceanStyle = lyricsStyle,
                             )
                             PlayerPanel.Queue -> QueueScreen(
                                 onClose = { panel = PlayerPanel.Cover }, contentBottomInset = 0.dp,
@@ -168,9 +220,15 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
-                        if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", connection::toggleLike,
-                        tint = if (track.liked) OceanCyan else Color.White)
+                    IconButton(
+                        onClick = { if (motion) like.likeFromButton(LikeSlot.PLAYER, track.liked, connection::toggleLike)
+                            else connection.toggleLike() },
+                        modifier = Modifier.likeButtonTarget(like, LikeSlot.PLAYER),
+                    ) {
+                        Icon(painterResource(if (track.liked) R.drawable.favorite else R.drawable.favorite_border),
+                            if (track.liked) "Quitar de favoritos" else "Agregar a favoritos",
+                            tint = if (track.liked) OceanCyan else Color.White)
+                    }
                 }
                 OceansPlayerProgress(connection, track.mediaId)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
@@ -190,19 +248,72 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                             }
                         }, tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) Color.White else OceanCyan)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    FilterChip(panel == PlayerPanel.Cover || panel == PlayerPanel.Video, { panel = if (panel == PlayerPanel.Video) PlayerPanel.Video else PlayerPanel.Cover }, { Text("Reproductor") })
-                    Spacer(Modifier.width(8.dp))
-                    FilterChip(panel == PlayerPanel.Lyrics, { panel = PlayerPanel.Lyrics }, { Text("Letras") })
-                    Spacer(Modifier.width(8.dp))
-                    FilterChip(panel == PlayerPanel.Queue, { panel = PlayerPanel.Queue }, { Text("Cola") })
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = { state.collapseSoft(); sheets.showDeviceIntegration(devices) },
+                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp),
+                    ) { Text("Dispositivos", maxLines = 1) }
+                    listOf(leftShortcut, rightShortcut).forEachIndexed { index, shortcut ->
+                        Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(24.dp))
+                            .background(OceanPanel).combinedClickable(
+                                onLongClick = { editingShortcut = index },
+                                onClick = {
+                                    when (shortcut) {
+                                        OceansShortcut.Lyrics -> panel = if (panel == PlayerPanel.Lyrics) PlayerPanel.Cover else PlayerPanel.Lyrics
+                                        OceansShortcut.Queue -> panel = if (panel == PlayerPanel.Queue) PlayerPanel.Cover else PlayerPanel.Queue
+                                        OceansShortcut.AudioLab -> openRoute("audio_lab")
+                                    }
+                                },
+                                onLongClickLabel = "Cambiar acceso",
+                            ), contentAlignment = Alignment.Center) {
+                            Text(shortcut.label, maxLines = 1)
+                        }
+                    }
                 }
             }
+            if (motion && foreground && state.isExpandedOrExpanding) LikeBurstOverlay(like, Modifier.matchParentSize())
         }
     }
+    editingShortcut?.let { index ->
+        AlertDialog(onDismissRequest = { editingShortcut = null }, title = { Text("Accesos rápidos") },
+            text = {
+                Column {
+                    Text("Dispositivos permanece fijo.")
+                    OceansShortcut.entries.forEach { shortcut ->
+                        TextButton(onClick = {
+                            if (index == 0) {
+                                if (shortcut == rightShortcut) setRightShortcut(leftShortcut)
+                                setLeftShortcut(shortcut)
+                            } else {
+                                if (shortcut == leftShortcut) setLeftShortcut(rightShortcut)
+                                setRightShortcut(shortcut)
+                            }
+                            editingShortcut = null
+                        }) { Text(shortcut.label) }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { editingShortcut = null }) { Text("Cerrar") } })
+    }
     BackHandler(enabled = state.isExpanded && panel != PlayerPanel.Cover) { panel = PlayerPanel.Cover }
-    if (menu) PlayerActionMenu(
-        onDismiss = { menu = false },
+    if (menu) AlertDialog(onDismissRequest = { menu = false }, title = { Text("Opciones de canción") },
+        text = {
+            Column {
+                Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = { addToPlaylist = metadata; menu = false }, enabled = metadata != null) { Text("Añadir a playlist") }
+                TextButton(onClick = { panel = PlayerPanel.Queue; menu = false }) { Text("Abrir cola") }
+                TextButton(onClick = { panel = PlayerPanel.Lyrics; menu = false }) { Text("Ver letras") }
+                TextButton(onClick = { openRoute("audio_lab") }) { Text("Audio Lab") }
+                TextButton(onClick = { menu = false; advancedMenu = true }) { Text("Más opciones de reproducción") }
+            }
+        }, confirmButton = { TextButton(onClick = { menu = false }) { Text("Cerrar") } })
+    addToPlaylist?.let { song ->
+        AddToPlaylistDialog(isVisible = true, onGetSong = {
+            database.withTransaction { insert(song) }
+            listOf(song.id)
+        }, onDismiss = { addToPlaylist = null }, topSongId = song.id, topSongArtworkUrl = song.thumbnailUrl)
+    }
+    if (advancedMenu) PlayerActionMenu(
+        onDismiss = { advancedMenu = false },
         onEditPlayer = { openRoute(OceansAppearanceRoute) },
         fromLyrics = panel == PlayerPanel.Lyrics,
         onEqualizer = { openRoute("audio_lab") },

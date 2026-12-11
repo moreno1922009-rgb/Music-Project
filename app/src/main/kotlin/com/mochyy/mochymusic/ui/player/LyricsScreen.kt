@@ -240,6 +240,7 @@ fun LyricsScreen(
     onCoverBackdrop: Boolean = false,
 
     modifier: Modifier = Modifier,
+    oceanStyle: com.mochyy.mochymusic.ui.oceans.OceansLyricStyle = com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Classic,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val viewModel: LyricsScreenViewModel = hiltViewModel()
@@ -347,10 +348,16 @@ fun LyricsScreen(
         }
     }
 
-    val (motionStyle) = com.mochyy.mochymusic.utils.rememberEnumPreference(
+    val (defaultMotionStyle) = com.mochyy.mochymusic.utils.rememberEnumPreference(
         com.mochyy.mochymusic.constants.LyricsMotionStyleKey,
         defaultValue = com.mochyy.mochymusic.constants.LyricsMotionStyle.MOTION,
     )
+    val motionStyle = when (oceanStyle) {
+        com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Classic -> defaultMotionStyle
+        com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Karaoke,
+        com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Cinema -> com.mochyy.mochymusic.constants.LyricsMotionStyle.PLAIN
+        com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Wave -> com.mochyy.mochymusic.constants.LyricsMotionStyle.MOTION
+    }
     val cascade = motionStyle.risesWords
 
     // Opens already on the playing line. Starting at the top and scrolling down to it fought the
@@ -772,7 +779,12 @@ fun LyricsScreen(
 
                                 val shown = rememberShownLyric(entry)
                                 val rowIndex = rowOfLine[index]
-                                val lineAlignment = alignmentFor(entry, useAgentAlignment, mirrored)
+                                val cinema = oceanStyle == com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Cinema && !unsynced
+                                val lineAlignment = if (cinema) LyricsAlignment.CENTER else alignmentFor(entry, useAgentAlignment, mirrored)
+                                val cinemaOpacity by androidx.compose.animation.core.animateFloatAsState(
+                                    if (!cinema || index == currentIndex) 1f else 0.15f,
+                                    label = "oceans-cinema-line",
+                                )
                                 // any alignment grows from the card: a centred or right-aligned line measures where its words start
                                 val growsFromCard by remember(index, lines, morph) {
                                     derivedStateOf { morph != null && index == cardLine }
@@ -802,6 +814,7 @@ fun LyricsScreen(
                                             }
                                         )
                                         .graphicsLayer {
+                                            alpha = cinemaOpacity
                                             translationY = stagger.lagOf(rowIndex)
                                             val e = enterProgressProvider()
                                             val flew = growsFromCard && applyCardFlight(

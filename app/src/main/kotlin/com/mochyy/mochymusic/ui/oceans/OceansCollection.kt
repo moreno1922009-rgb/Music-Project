@@ -1,6 +1,17 @@
 package com.mochyy.mochymusic.ui.oceans
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -43,20 +54,37 @@ internal fun OceansLibrary(nav: NavController) {
     var playlists by rememberSaveable { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
     OceanPage("Biblioteca") {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !playlists, onClick = { playlists = false }, label = { Text("Favoritos") })
-                FilterChip(selected = playlists, onClick = { playlists = true }, label = { Text("Listas") })
+                FilterChip(selected = playlists, onClick = { playlists = true }, label = { Text("Playlists") })
                 TextButton(onClick = { nav.navigate(ImportSyncRoute) }) { Text("Importar") }
             }
         }
         if (playlists) {
-            item { OutlinedButton(onClick = { name = ""; creating = true }) { Text("Nueva lista") } }
-            if (lists.isEmpty()) item { OceanRow("Todavía no hay listas", "Crea una lista o importa tu música.") }
-            itemsIndexed(lists.asReversed(), key = { _, list -> list.id }) { _, list ->
-                OceanRow(list.title, "${list.songCount} pistas", list.thumbnailUrl, true,
-                    onClick = { nav.navigate("oceans_playlist/${list.id}") })
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    OceanSection("Mis playlists")
+                    OutlinedButton(onClick = { name = ""; description = ""; creating = true }) { Text("+ Nueva") }
+                }
+            }
+            if (lists.isEmpty()) item { OceanRow("Todavía no hay playlists", "Crea una lista o importa tu música.") }
+            itemsIndexed(lists.asReversed().chunked(2)) { _, row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { list ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable {
+                            nav.navigate("oceans_playlist/${list.id}")
+                        }) {
+                            OceanPlaylistCover(list.title, list.thumbnailUrl)
+                            Text(list.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                            Text("${list.songCount} canciones", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
         } else {
             if (saved.isEmpty()) item { OceanRow("Aún no hay favoritos", "Marca una canción con el corazón del reproductor.") }
@@ -76,11 +104,19 @@ internal fun OceansLibrary(nav: NavController) {
     if (creating) AlertDialog(
         onDismissRequest = { creating = false },
         title = { Text("Nueva lista") },
-        text = { OutlinedTextField(name, { name = it.take(80) }, label = { Text("Nombre") }, singleLine = true) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OceanPlaylistCover(name.trim().ifBlank { "Nueva playlist" }, null)
+                OutlinedTextField(name, { name = it.take(80) }, label = { Text("Nombre") }, singleLine = true)
+                OutlinedTextField(description, { description = it.take(240) }, label = { Text("Descripción (opcional)") }, maxLines = 3)
+            }
+        },
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 val title = name.trim()
-                db.query { insert(PlaylistEntity(name = title, isLocal = true)) }
+                val detail = description.trim().takeIf { it.isNotEmpty() }
+                db.query { insert(PlaylistEntity(name = title, description = detail, isLocal = true,
+                    bookmarkedAt = java.time.LocalDateTime.now())) }
                 creating = false
             }) { Text("Crear") }
         },
@@ -100,5 +136,22 @@ private fun OceanSong(song: Song, player: PlayerConnection?, nav: NavController,
             onLike = { sync.likeSong(song.song) },
             onMore = { menu.show { SongMenu(song, navController = nav, onDismiss = menu::dismiss) } },
         )
+    }
+}
+
+@Composable
+private fun OceanPlaylistCover(title: String, artwork: String?) {
+    val colors = listOf(Color(0xFF285690), Color(0xFF226978), Color(0xFF574384), Color(0xFF236350))
+    val accent = colors[(title.hashCode() and Int.MAX_VALUE) % colors.size]
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+        .background(Brush.linearGradient(listOf(accent, OceanNavy))), contentAlignment = Alignment.BottomStart) {
+        if (!artwork.isNullOrBlank()) {
+            OceanCover(artwork, Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, OceanNavy))))
+        } else {
+            OceanWave(Modifier.fillMaxWidth().align(Alignment.Center).height(70.dp), amplitude = .23f)
+        }
+        Text(title, Modifier.padding(14.dp), style = MaterialTheme.typography.titleMedium, color = Color.White,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

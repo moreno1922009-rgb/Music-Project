@@ -75,10 +75,24 @@ private fun OceansSettingsLink(icon: Int, title: String, description: String, op
 @Composable
 internal fun OceansPersonalization(nav: NavController) {
     val (palette, select) = rememberEnumPreference(OceansPaletteKey, OceansPalette.Azul)
+    val (playerStyle, setPlayerStyle) = rememberEnumPreference(OceansPlayerStyleKey, OceansPlayerStyle.Default)
+    val (lyricsStyle, setLyricsStyle) = rememberEnumPreference(OceansLyricStyleKey, OceansLyricStyle.Classic)
     val phase by animateFloatAsState(palette.ordinal.toFloat(), tween(oceansNavigationMillis()), label = "palette-preview")
     OceanPage("Personalización avanzada", back = { nav.navigateUp() }) {
         item {
             OceanWave(Modifier.fillMaxWidth().height(70.dp), amplitude = 0.22f) { phase * 1.4f }
+            OceanSection("Estilo del reproductor")
+            OceansPlayerStyle.entries.forEach { style ->
+                OceanRow(style.label, onClick = { setPlayerStyle(style) }) {
+                    RadioButton(selected = playerStyle == style, onClick = { setPlayerStyle(style) })
+                }
+            }
+            OceanSection("Estilo de letras")
+            OceansLyricStyle.entries.forEach { style ->
+                OceanRow(style.label, onClick = { setLyricsStyle(style) }) {
+                    RadioButton(selected = lyricsStyle == style, onClick = { setLyricsStyle(style) })
+                }
+            }
             OceanSection("Paleta de Oceans")
         }
         items(OceansPalette.entries.size) { index ->
