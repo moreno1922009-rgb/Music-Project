@@ -26,7 +26,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.mochyy.mochymusic.LocalDatabase
+import com.mochyy.mochymusic.LocalSyncUtils
 import com.mochyy.mochymusic.LocalPlayerAwareWindowInsets
+import com.mochyy.mochymusic.ui.component.TopToaster
 import com.mochyy.mochymusic.R
 import kotlin.math.sin
 
@@ -141,4 +144,36 @@ internal fun OceanToggle(label: String, enabled: Boolean, onChange: (Boolean) ->
 internal fun OceanSection(title: String) {
     Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge,
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
+}
+
+@Composable
+internal fun oceanLikeAction(songId: String, liked: Boolean): () -> Unit {
+    val database = LocalDatabase.current
+    val sync = LocalSyncUtils.current
+    return {
+        database.transaction {
+            val song = getSongByIdBlocking(songId)?.song
+            if (song != null && song.liked == liked) {
+                val changed = song.toggleLike()
+                update(changed)
+                sync.likeSong(changed)
+                if (liked) TopToaster.show(
+                    text = "«${song.title}» se quitó de favoritos",
+                    thumbnail = song.thumbnailUrl,
+                    iconRes = R.drawable.favorite_border,
+                    actionLabel = "Deshacer",
+                    onAction = {
+                        database.transaction {
+                            val current = getSongByIdBlocking(songId)?.song
+                            if (current != null && !current.liked) {
+                                val restored = current.copy(liked = true, likedDate = song.likedDate)
+                                update(restored)
+                                sync.likeSong(restored)
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
 }

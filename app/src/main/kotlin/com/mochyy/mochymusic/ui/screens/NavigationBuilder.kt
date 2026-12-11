@@ -116,7 +116,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.util.UUID
 
-private val CoverRoutes = listOf("album/", "local_playlist/", "online_playlist/", "auto_playlist/", "module_store/")
+private val CoverRoutes = listOf("album/", "local_playlist/", "online_playlist/", "auto_playlist/", "module_store/", "oceans_playlist/")
 
 private fun String?.opensFromCover(): Boolean = this != null && CoverRoutes.any { startsWith(it) }
 
@@ -789,6 +789,8 @@ fun NavGraphBuilder.navigationBuilder(
     composable(
         route = OceansPlaylistRoute,
         arguments = listOf(navArgument("playlistId") { type = NavType.StringType }),
+        enterTransition = { scaleIn(HomeReturnEase, initialScale = 0.91f) + fadeIn(tween(210)) },
+        popExitTransition = { scaleOut(HomeReturnEase, targetScale = 0.91f) + fadeOut(tween(170)) },
     ) { entry ->
         entry.arguments?.getString("playlistId")?.let { OceansPlaylist(navController, it) }
     }

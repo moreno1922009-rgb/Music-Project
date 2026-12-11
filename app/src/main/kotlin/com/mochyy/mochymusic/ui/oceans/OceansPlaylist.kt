@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.mochyy.mochymusic.LocalDatabase
 import com.mochyy.mochymusic.LocalPlayerConnection
-import com.mochyy.mochymusic.LocalSyncUtils
 import com.mochyy.mochymusic.db.entities.PlaylistEvent
 import com.mochyy.mochymusic.db.entities.PlaylistSong
 import com.mochyy.mochymusic.extensions.toMediaItem
@@ -28,7 +27,6 @@ internal const val OceansPlaylistRoute = "oceans_playlist/{playlistId}"
 internal fun OceansPlaylist(nav: NavController, id: String) {
     val db = LocalDatabase.current
     val player = LocalPlayerConnection.current
-    val sync = LocalSyncUtils.current
     val menu = LocalMenuState.current
     val scope = rememberCoroutineScope()
     val playlist by remember(db, id) { db.playlist(id) }.collectAsState(initial = null)
@@ -62,7 +60,11 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
             list == null -> item { OceanRow("Lista no disponible", "Regresa a Biblioteca para elegir otra lista.") }
             else -> {
                 item {
-                    OceanRow(list.title, "${tracks.size} canciones", list.thumbnailUrl, true)
+                    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Box(Modifier.widthIn(max = 260.dp)) { OceanPlaylistCover(list.title, list.thumbnailUrl) }
+                    }
+                    Text("${tracks.size} canciones", style = MaterialTheme.typography.labelLarge)
                     list.playlist.description?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
                     }
@@ -82,13 +84,14 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
                 if (tracks.isEmpty()) item { OceanRow("Lista vacía", "Agrega canciones desde Buscar o Biblioteca.") }
                 itemsIndexed(tracks, key = { _, track -> track.map.id }) { index, track ->
                     val song = track.song
+                    val toggleLike = oceanLikeAction(song.song.id, song.song.liked)
                     OceanRow(song.song.title, song.artists.joinToString { it.name }, song.song.thumbnailUrl, true,
                         onClick = { play(tracks, index) }) {
                         if (player != null) OceanTrackActions(
                             onNext = { player.playNext(song.toMediaItem()) },
                             onQueue = { player.addToQueue(song.toMediaItem()) },
                             liked = song.song.liked,
-                            onLike = { sync.likeSong(song.song) },
+                            onLike = toggleLike,
                             onRemove = if (editable) ({ removeId = track.map.id }) else null,
                             onMore = { menu.show { SongMenu(song, navController = nav, playlistSong = track, onDismiss = menu::dismiss) } },
                         )
