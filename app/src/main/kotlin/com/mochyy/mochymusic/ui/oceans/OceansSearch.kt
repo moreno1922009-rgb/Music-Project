@@ -50,6 +50,8 @@ import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.models.toMediaMetadata
 import com.mochyy.mochymusic.playback.queues.YouTubeQueue
 import com.mochyy.mochymusic.ui.component.LocalMenuState
+import com.mochyy.mochymusic.ui.component.navigateToTab
+import com.mochyy.mochymusic.ui.screens.Screens
 import com.mochyy.mochymusic.ui.menu.YouTubeSongMenu
 import com.mochyy.mochymusic.ui.screens.search.searchRoute
 import com.mochyy.mochymusic.viewmodels.OnlineSearchViewModel
@@ -105,13 +107,15 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
     val playingId = player?.mediaMetadata?.collectAsState()?.value?.id
     val (offline) = rememberPreference(OfflineModeKey, false)
     val (hideExplicit) = rememberPreference(HideExplicitKey, false)
+    var localOnly by rememberSaveable { mutableStateOf(false) }
+    val downloads by remember(db) { db.downloadedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
     var library by remember(db) { mutableStateOf<List<com.mochyy.mochymusic.db.entities.Song>>(emptyList()) }
     LaunchedEffect(db) { library = withContext(Dispatchers.IO) { db.oceansLibrarySongs() } }
     val query = input.trim()
     var online by remember { mutableStateOf<Pair<String, List<SongItem>>?>(null) }
-    LaunchedEffect(query, offline, hideExplicit) {
+    LaunchedEffect(query, offline, localOnly, hideExplicit) {
         online = null
-        if (query.isEmpty() || offline) return@LaunchedEffect
+        if (query.isEmpty() || offline || localOnly) return@LaunchedEffect
         delay(300)
         val response = YouTube.search(query, FILTER_SONG)
         response.exceptionOrNull()?.let { if (it is CancellationException) throw it }
@@ -119,16 +123,20 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
             .filter { !hideExplicit || !it.explicit }.take(8)
     }
     val localMatches by produceState(
-        "" to emptyList<OceanSearchHit>(), query, library, recent, hideExplicit,
+        "" to emptyList<OceanSearchHit>(), query, library, downloads, recent, offline, localOnly, hideExplicit,
     ) {
         value = query to if (query.isBlank()) emptyList() else withContext(Dispatchers.Default) {
             val terms = oceanSearchWords(query)
             if (terms.isEmpty()) return@withContext emptyList()
-            val candidates = recent.filterIsInstance<SongItem>().filter { !hideExplicit || !it.explicit }.map { item ->
-                OceanSearchHit(item.id, item.title, item.artists.joinToString { it.name }, item.thumbnail, item)
-            } + library.filter { !hideExplicit || !it.song.explicit }.map { song ->
+            val savedSongs = if (offline) downloads else downloads + library
+            val savedCandidates = savedSongs.filter { !hideExplicit || !it.song.explicit }.map { song ->
                 OceanSearchHit(song.song.id, song.song.title, song.artists.joinToString { it.name }, song.song.thumbnailUrl, local = song)
             }
+            val recentCandidates = if (localOnly || offline) emptyList() else recent.filterIsInstance<SongItem>()
+                .filter { !hideExplicit || !it.explicit }.map { item ->
+                    OceanSearchHit(item.id, item.title, item.artists.joinToString { it.name }, item.thumbnail, item)
+                }
+            val candidates = savedCandidates + recentCandidates
             candidates.distinctBy { it.id }.mapNotNull { hit ->
                 val words = oceanSearchWords("${hit.title} ${hit.artist}")
                 val ranks = terms.map { term ->
@@ -144,11 +152,22 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
         }
     }
     val suggestions = ((localMatches.second.takeIf { localMatches.first == query }.orEmpty()) +
-        online?.second.orEmpty().takeIf { online?.first == query }.orEmpty().map { item ->
+        online?.second.orEmpty().takeIf { online?.first == query && !localOnly && !offline }.orEmpty().map { item ->
             OceanSearchHit(item.id, item.title, item.artists.joinToString { it.name }, item.thumbnail, item)
         }).distinctBy { it.id }.take(5)
     OceanPage("", heading = {
-        OceanSearchField(input, { input = it }) { nav.navigate(searchRoute(it)); input = "" }
+        OceanSearchField(input, { input = it }) {
+            if (!localOnly && !offline) {
+                nav.navigate(searchRoute(it))
+                input = ""
+            }
+        }
+        FilterChip(
+            selected = localOnly || offline,
+            onClick = { localOnly = !localOnly },
+            label = { Text(if (offline) "Sin conexión · Descargas" else "Solo mi biblioteca") },
+            enabled = !offline,
+        )
     }) {
         if (query.isNotEmpty()) {
             item { OceanSection("Sugerencias") }
@@ -164,12 +183,17 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
                     }
                 })
             }
-            if (suggestions.isEmpty() && !offline && online?.first != query) {
-                item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (suggestions.isEmpty() && localMatches.first == query) {
+                if (!offline && !localOnly && online?.first != query) {
+                    item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                } else item {
+                    OceanRow("Sin coincidencias", if (offline) "Solo se muestran las canciones descargadas." else "Prueba con otra parte del nombre.")
+                    if (offline) TextButton(onClick = { nav.navigateToTab(Screens.Library.route) }) { Text("Abrir biblioteca") }
+                }
             }
         }
-        if (query.isBlank() && recent.isNotEmpty()) item { OceanSection("Recientes") }
-        items(recent.takeIf { query.isBlank() }.orEmpty(), key = { it.id }) { entry ->
+        if (query.isBlank() && recent.isNotEmpty() && !localOnly && !offline) item { OceanSection("Recientes") }
+        items(recent.takeIf { query.isBlank() && !localOnly && !offline }.orEmpty(), key = { it.id }) { entry ->
             val song = entry as? SongItem
             val subtitle = if (song != null) "Canción · " + song.artists.joinToString { it.name } else "Artista"
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
@@ -198,7 +222,7 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
                 }
             }
         }
-        if (query.isBlank() && recent.isNotEmpty()) item {
+        if (query.isBlank() && recent.isNotEmpty() && !localOnly && !offline) item {
             TextButton(onClick = { scope.launch { store.edit { it.remove(key) } } }) { Text("Borrar historial") }
         }
     }

@@ -38,6 +38,7 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
     val editable = list?.playlist?.let { it.isEditable && it.browseId == null } == true
     var rename by rememberSaveable(id) { mutableStateOf(false) }
     var name by rememberSaveable(id) { mutableStateOf("") }
+    var description by rememberSaveable(id) { mutableStateOf("") }
     var removeId by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     val removing = tracks.firstOrNull { it.map.id == removeId }
 
@@ -62,13 +63,20 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
             else -> {
                 item {
                     OceanRow(list.title, "${tracks.size} canciones", list.thumbnailUrl, true)
+                    list.playlist.description?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                    }
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = player != null && tracks.isNotEmpty(), onClick = { play(tracks, 0) }) { Text("Reproducir") }
                         TextButton(enabled = player != null && tracks.isNotEmpty(), onClick = { play(tracks.shuffled(), 0, true) }) {
                             Text("Aleatorio")
                         }
                     }
-                    if (editable) TextButton(onClick = { name = list.title; rename = true }) { Text("Cambiar nombre") }
+                    if (editable) TextButton(onClick = {
+                        name = list.title
+                        description = list.playlist.description.orEmpty()
+                        rename = true
+                    }) { Text("Editar detalles") }
                     TextButton(onClick = { nav.navigate("local_playlist/$id") }) { Text("Gestionar lista y transiciones") }
                 }
                 if (tracks.isEmpty()) item { OceanRow("Lista vacía", "Agrega canciones desde Buscar o Biblioteca.") }
@@ -91,14 +99,20 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
     }
     if (rename && editable && list != null) AlertDialog(
         onDismissRequest = { rename = false },
-        title = { Text("Cambiar nombre") },
-        text = { OutlinedTextField(name, { name = it.take(80) }, singleLine = true, label = { Text("Nombre de la lista") }) },
+        title = { Text("Editar playlist") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it.take(80) }, singleLine = true, label = { Text("Nombre de la lista") })
+                OutlinedTextField(description, { description = it.take(240) }, maxLines = 3, label = { Text("Descripción") })
+            }
+        },
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 val title = name.trim()
+                val detail = description.trim().takeIf { it.isNotEmpty() }
                 db.transaction {
                     playlistEntityBlocking(id)?.takeIf { it.isEditable && it.browseId == null }
-                        ?.let { update(it.copy(name = title, lastUpdateTime = LocalDateTime.now())) }
+                        ?.let { update(it.copy(name = title, description = detail, lastUpdateTime = LocalDateTime.now())) }
                 }
                 rename = false
             }) { Text("Guardar") }

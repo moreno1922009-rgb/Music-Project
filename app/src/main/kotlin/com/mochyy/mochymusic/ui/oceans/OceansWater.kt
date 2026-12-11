@@ -59,13 +59,16 @@ internal fun rememberOceansWaterSound(@RawRes resource: Int): () -> Unit {
     return { if (sampleId != 0) player.play(sampleId, .52f, .52f, 1, 0, 1f) }
 }
 
+internal val OceansConnectionSoundKey = androidx.datastore.preferences.core.booleanPreferencesKey("oceans_connection_sound")
+
 @Composable
 internal fun OceansConnectionWave() {
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
     val (animate) = rememberPreference(EnableElementBlurAnimatorKey, true)
     val playSound by rememberUpdatedState(rememberOceansWaterSound(R.raw.oceans_audio_wave))
-    val motion by rememberUpdatedState(animate)
+    val (connectionSound) = rememberPreference(OceansConnectionSoundKey, true)
+    val soundEnabled by rememberUpdatedState(connectionSound)
     var event by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val progress = remember { Animatable(1f) }
     DisposableEffect(context, owner) {
@@ -83,7 +86,7 @@ internal fun OceansConnectionWave() {
                 if (now - last >= 850L) {
                     last = now
                     event = now to changed
-                    if (motion) playSound()
+                    if (soundEnabled) playSound()
                 }
             }
 

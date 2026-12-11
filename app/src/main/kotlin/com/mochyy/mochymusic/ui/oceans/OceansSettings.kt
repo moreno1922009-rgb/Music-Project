@@ -36,6 +36,7 @@ internal const val OceansPersonalizationRoute = "oceans_personalization"
 
 @Composable
 internal fun OceansSettings(nav: NavController) {
+    val (connectionSound, setConnectionSound) = rememberPreference(OceansConnectionSoundKey, true)
     OceanPage("Ajustes", heading = {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             OceanCover(null, Modifier.size(70.dp))
@@ -65,6 +66,7 @@ internal fun OceansSettings(nav: NavController) {
                 OceansSettingsLink(R.drawable.equalizer, "Audio Lab", "Ecualización, efectos y transiciones") { nav.navigate("audio_lab") }
                 OceansSettingsLink(R.drawable.play, "Reproducción", "Calidad, continuidad y controles") { nav.navigate(PlaybackSettingsRoute) }
                 OceansSettingsLink(R.drawable.speaker_apple, "Dispositivos y USB", "Salida de audio y Audio Pass") { nav.navigate("audio_pass") }
+                OceanToggle("Sonido de conexión", connectionSound, setConnectionSound, "Ola al conectar audífonos o un DAC")
             }
         }
         item(key = "library") {

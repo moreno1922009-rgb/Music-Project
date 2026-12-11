@@ -58,6 +58,9 @@ internal fun OceansLibrary(nav: NavController) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("") }
+    var alphabetical by rememberSaveable { mutableStateOf(false) }
+    val libraryFilter = filter.trim()
     OceanPage("Biblioteca") {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -67,6 +70,18 @@ internal fun OceansLibrary(nav: NavController) {
                 TextButton(onClick = { nav.navigate(ImportSyncRoute) }) { Text("Importar") }
             }
         }
+        item {
+            OutlinedTextField(
+                value = filter,
+                onValueChange = { filter = it.take(120) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Buscar en $tab") },
+                singleLine = true,
+                trailingIcon = {
+                    if (filter.isNotEmpty()) TextButton(onClick = { filter = "" }) { Text("Limpiar") }
+                },
+            )
+        }
         if (tab == "Playlists") {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -75,8 +90,16 @@ internal fun OceansLibrary(nav: NavController) {
                     OutlinedButton(onClick = { name = ""; description = ""; creating = true }) { Text("+ Nueva") }
                 }
             }
+            if (lists.isNotEmpty()) item {
+                FilterChip(alphabetical, { alphabetical = !alphabetical },
+                    label = { Text(if (alphabetical) "Orden alfabético" else "Más recientes primero") })
+            }
+            val matches = lists.filter { it.title.contains(libraryFilter, ignoreCase = true) }
+            val ordered = if (alphabetical) matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+                else matches.asReversed()
             if (lists.isEmpty()) item { OceanRow("Todavía no hay playlists", "Crea una lista o importa tu música.") }
-            itemsIndexed(lists.asReversed().chunked(2)) { _, row ->
+            else if (ordered.isEmpty()) item { OceanRow("Ninguna playlist coincide") }
+            itemsIndexed(ordered.chunked(2)) { _, row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { list ->
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable {
@@ -91,10 +114,20 @@ internal fun OceansLibrary(nav: NavController) {
                 }
             }
         } else {
-            val tracks = if (tab == "Descargas") downloads.asReversed() else saved.asReversed()
+            val tracks = (if (tab == "Descargas") downloads else saved).asReversed().filter { song ->
+                song.song.title.contains(libraryFilter, ignoreCase = true) ||
+                    song.artists.any { it.name.contains(libraryFilter, ignoreCase = true) }
+            }
             if (tracks.isEmpty()) item {
-                if (tab == "Descargas") OceanRow("Aún no hay descargas", "Descarga canciones para escucharlas sin conexión.")
-                else OceanRow("Aún no hay favoritos", "Marca una canción con el corazón del reproductor.")
+                when {
+                    libraryFilter.isNotEmpty() -> OceanRow("Ninguna canción coincide")
+                    tab == "Descargas" -> OceanRow("Aún no hay descargas", "Descarga canciones para escucharlas sin conexión.")
+                    else -> OceanRow("Aún no hay favoritos", "Marca una canción con el corazón del reproductor.")
+                }
+            } else if (player != null) item {
+                TextButton(onClick = {
+                    player.playQueue(ListQueue(tab, tracks.shuffled().map { it.toMediaItem() }, 0))
+                }) { Text("Reproducir en aleatorio") }
             }
             itemsIndexed(tracks, key = { _, song -> song.song.id }) { index, song ->
                 OceanSong(song, player, nav) { player?.playQueue(ListQueue(tab, tracks.map { it.toMediaItem() }, index)) }

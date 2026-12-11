@@ -5,6 +5,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.res.painterResource
 import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
@@ -216,7 +217,12 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                         Column(Modifier.padding(start = 8.dp)) {
                             Text(current.title, style = MaterialTheme.typography.titleLarge, color = Color.White,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val artistId = metadata?.takeIf { it.id == current.mediaId }?.artists?.firstOrNull()?.id
                             Text(current.artist, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFA6B9D1),
+                                modifier = if (artistId == null) Modifier else Modifier.clickable(
+                                    onClickLabel = "Abrir perfil del artista",
+                                    onClick = { openRoute("artist/$artistId") },
+                                ),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -325,9 +331,22 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
 @Composable
 private fun OceansPlayerProgress(connection: com.mochyy.mochymusic.playback.PlayerConnection, mediaId: String) {
     val progress by connection.progressState.collectAsState()
+    var remaining by rememberSaveable { mutableStateOf(false) }
+    val duration = progress.duration.coerceAtLeast(0L)
+    val position = progress.position.coerceIn(0L, duration)
     OceansWaveProgress(connection, mediaId)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(makeTimeString(progress.position.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
-        Text(makeTimeString(progress.duration.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(makeTimeString(position), style = MaterialTheme.typography.labelSmall)
+        Row {
+            TextButton(onClick = { connection.seekTo((connection.progressState.value.position - 10_000L).coerceAtLeast(0L)) },
+                enabled = duration > 0L && position > 0L, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("−10 s") }
+            TextButton(onClick = { connection.seekTo((connection.progressState.value.position + 10_000L).coerceAtMost(duration)) },
+                enabled = duration > 0L && position < duration, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+10 s") }
+        }
+        TextButton(onClick = { remaining = !remaining }, enabled = duration > 0L, contentPadding = PaddingValues(0.dp)) {
+            val timestamp = makeTimeString(if (remaining) duration - position else duration)
+            Text(if (remaining) "−$timestamp" else timestamp, style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
