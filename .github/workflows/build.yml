@@ -55,6 +55,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-disabled: true
+      - name: Prepare project toolchain for the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/oceans-repositories.init.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+          }
+          GRADLE
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
+            if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+              sdkmanager --install 'platforms;android-37.0'
+            fi
+            cp -a "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+            rm -f "$ANDROID_HOME/platforms/android-37/package.xml"
+            sed -i 's/^AndroidVersion.ApiLevel=37\.0$/AndroidVersion.ApiLevel=37/' "$ANDROID_HOME/platforms/android-37/source.properties"
+          fi
       - name: Build and verify Oceans Prueba
         env:
           BUILD_TASKS: ${{ matrix.tasks }}
@@ -63,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a tasks <<< "$BUILD_TASKS"
-          ./gradlew "${tasks[@]}" --no-configuration-cache --console=plain --warning-mode summary
+          ./gradlew "${tasks[@]}" -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary
           apk=$(find app/build/outputs/apk -name '*-foss-fast.apk' -print -quit)
           test -s "$apk"
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
