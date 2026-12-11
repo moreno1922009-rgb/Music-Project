@@ -2,36 +2,18 @@ name: Oceans 0.6.0 verification
 
 on:
   push:
-    branches: [codex/oceans-0.6.0-verificacion]
+    branches: [oceans/v0.6.0]
 
 permissions:
   contents: read
-  actions: read
+
+env:
+  OCEANS_SUPABASE_URL: https://iluonqvhshjbzqjundlu.supabase.co
+  OCEANS_SUPABASE_PUBLISHABLE_KEY: sb_publishable_uh8lySaFlnJ80KmPEDN1Xw_s1UgMuPu
 
 jobs:
-  beta-signature:
-    name: Verify the distributed beta
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Verify the original APK and certificate
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh run download 48689908597 --repo "$GITHUB_REPOSITORY" \
-            --name app-universal-foss-debug --dir "$RUNNER_TEMP/oceans-beta"
-          apk="$RUNNER_TEMP/oceans-beta/app-universal-foss-debug.apk"
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          sha256sum "$apk"
-          "$signer" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/oceans-beta-signature.txt"
-          printf '%s  %s\n' c3e67da9c7363626d26f2d6f18e9e3ee4289cc0394fb025eb43e59899373a4b4 "$apk" | sha256sum --check
-          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/oceans-beta-signature.txt"
-          grep -F 'certificate SHA-256 digest: f4893c3867bc475f8d8da6e5b4f8e9cd66c9ea964cdd818332d70b0713eea701' "$RUNNER_TEMP/oceans-beta-signature.txt"
-
   builds:
-    name: Build Oceans Prueba for ${{ matrix.abi }}
+    name: Build Oceans CI for ${{ matrix.abi }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -39,10 +21,10 @@ jobs:
       matrix:
         include:
           - abi: arm64
-            tasks: ':app:compileArm64FossDebugKotlin :app:assembleArm64FossFast'
+            tasks: ':app:compileArm64FossDebugKotlin :app:assembleArm64FossDebug'
             expected_abis: arm64-v8a
           - abi: universal
-            tasks: ':app:assembleUniversalFossFast :app:assembleUniversalFossDebug'
+            tasks: ':app:assembleUniversalFossDebug :app:assembleUniversalFossDebugAndroidTest'
             expected_abis: arm64-v8a,armeabi-v7a,x86,x86_64
     steps:
       - uses: actions/checkout@v5
@@ -55,6 +37,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-disabled: true
+      - uses: android-actions/setup-android@v3
       - name: Generate the runner debug keystore
         run: |
           mkdir -p "$HOME/.android"
@@ -83,7 +66,7 @@ jobs:
             rm -f "$ANDROID_HOME/platforms/android-37/package.xml"
             sed -i 's/^AndroidVersion.ApiLevel=37\.0$/AndroidVersion.ApiLevel=37/' "$ANDROID_HOME/platforms/android-37/source.properties"
           fi
-      - name: Build and verify Oceans Prueba
+      - name: Build and verify Oceans CI
         env:
           BUILD_TASKS: ${{ matrix.tasks }}
           EXPECTED_ABIS: ${{ matrix.expected_abis }}
@@ -98,141 +81,47 @@ jobs:
             tail -c 24000 "$RUNNER_TEMP/oceans-gradle.log" | tail -n 80
             exit 1
           fi
-          apk=$(find app/build/outputs/apk -name '*-foss-fast.apk' -print -quit)
+          apk=$(find app/build/outputs/apk -name '*-foss-debug.apk' -print -quit)
           test -s "$apk"
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
           aapt="$(dirname "$signer")/aapt"
           "$signer" verify --print-certs "$apk"
           "$aapt" dump badging "$apk" | sed -n '/^package:/p; /^application-label:/p; /^native-code:/p'
-          "$aapt" dump badging "$apk" | grep -F "package: name='app.oceans.music.next.fast' versionCode='78' versionName='0.6.0'"
+          "$aapt" dump badging "$apk" | grep -F "package: name='app.oceans.music.next.debug' versionCode='78' versionName='0.6.0'"
           test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/[^/]+\/[^/]+\.so$/ {print $2}' | sort -u | paste -sd,)" = "$EXPECTED_ABIS"
           sha256sum "$apk"
-      - name: Encrypt the test APK for private transfer
-        shell: bash
-        run: |
-          set -euo pipefail
-          apk=$(find app/build/outputs/apk -name '*-foss-fast.apk' -print -quit)
-          test -s "$apk"
-          mkdir -p "$RUNNER_TEMP/oceans-transfer"
-          cat > "$RUNNER_TEMP/oceans-transfer-cert.pem" <<'PEM'
-          -----BEGIN CERTIFICATE-----
-          MIIEQTCCAqmgAwIBAgIUXU7fFSHZutQz9BP7CPodgWnAaCIwDQYJKoZIhvcNAQEL
-          BQAwMDEuMCwGA1UEAwwlT2NlYW5zIHRlbXBvcmFyeSBDSSBhcnRpZmFjdCB0cmFu
-          c2ZlcjAeFw0yNjEyMTExOTAwNTFaFw0yNjEyMTMxOTAwNTFaMDAxLjAsBgNVBAMM
-          JU9jZWFucyB0ZW1wb3JhcnkgQ0kgYXJ0aWZhY3QgdHJhbnNmZXIwggGiMA0GCSqG
-          SIb3DQEBAQUAA4IBjwAwggGKAoIBgQC0JpfTsDTAna7K3W337uGaG1TCKkNcEod0
-          BrHXvwXPcl1GTNvZGKAm0zQsoUhWKqxz3LW/eEqDpUNEBZUj8iqm5o6b86jhC0J1
-          Vorl+2MbeZH5/XTcaTAHPBn77uBDzkhCZgOKoTgI7rTtf8PLPV9D4FT3m5wP+l9E
-          geke50gXjxr8yNCOt7tTDVXKjxOAERepF+WsjDQThkV6nz53cT8r/cUzsYcEoN6A
-          dtFLlIXiKxlurPaGqkjvLKS1D3z+FxiTi354fcLD6B5c6c4t/jGQldUscIL0R4Ok
-          z0RuVRrHp0e+0JCsBaha3tQ/XF6DzXBGCqf6AwIqf/S+5CI3S3+ce/Bs19KCt4Sl
-          wp/Qs2gWBGRWp4TEINYPRy9vsniNc1ulkiYfnq7P69LW8em2H01ifzvC4oC46SFI
-          YkAw7BEJJJaWdXyKHzXGK4ljmXIPXnaqdUvhUYqeLzsSNRsPlBB9NRsx6XFrflNu
-          CZfnseY3/ENmoQv9HwFnwFrY/v4o6fkCAwEAAaNTMFEwHQYDVR0OBBYEFEzOspIT
-          5nwrQYA3ZVkaZ1atCwXLMB8GA1UdIwQYMBaAFEzOspIT5nwrQYA3ZVkaZ1atCwXL
-          MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBAASM3IFWZAS6BpbO
-          cKG1UMxoy8rDfPTh0y0Iy0CP0zKZxjQ0AEgfdB+aaz69kfjRvdChBz3W8PLDKCpp
-          A6PHj9xL4dOS+5TglfkipA8+jxg2Wsz2sp6KGV2OTqE6koNOzEJFrtIsSP0efPC1
-          9DhkKB4d5BAMHUKi//YYDLzYFV0bHrV+GhdquSw9jRGS43hT5/3QOfJrxwLDOryv
-          Y/mDMtJK/MvRr5lhu6Fzs9XVpkWNRClCsHhVAqx57PPTaZankq/dxlk76QzhbTMG
-          HUe9GRNuG9tKK1Rxwz0QzuuTnK9WqOeCD/7h+iKamidb5g6MLFS8pz5V5Zyu7NkA
-          F5JDB5gGUfO74F+AVSpYSs6m/nRv9xd7L8qqQpQ4lLG6f2KjcfaVayJ0PuU5HNWb
-          8oHB4Eo9MyaAacc8ZKGYQZoLY6BmiYoCVHxyv1JoB9hGLtq48KvW+oh05GSQXsI6
-          XCp/AD7wg2XVaXUvP+VdW6oVGYRrVLmb2EkJbObJ/MTvVWYhcg==
-          -----END CERTIFICATE-----
-          PEM
-          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in "$apk" \
-            -out "$RUNNER_TEMP/oceans-transfer/apk.cms" "$RUNNER_TEMP/oceans-transfer-cert.pem"
-          split -b 24m -d "$RUNNER_TEMP/oceans-transfer/apk.cms" "$RUNNER_TEMP/oceans-transfer/apk.cms.part-"
-          test ! -e "$RUNNER_TEMP/oceans-transfer/apk.cms.part-06"
-      - name: Transfer encrypted volume 00
-        uses: actions/upload-artifact@v4
-        with:
-          name: oceans-0.6.0-prueba-${{ matrix.abi }}-encrypted-00
-          path: ${{ runner.temp }}/oceans-transfer/apk.cms.part-00
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - name: Transfer encrypted volume 01
-        uses: actions/upload-artifact@v4
-        with:
-          name: oceans-0.6.0-prueba-${{ matrix.abi }}-encrypted-01
-          path: ${{ runner.temp }}/oceans-transfer/apk.cms.part-01
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - name: Transfer encrypted volume 02
-        uses: actions/upload-artifact@v4
-        with:
-          name: oceans-0.6.0-prueba-${{ matrix.abi }}-encrypted-02
-          path: ${{ runner.temp }}/oceans-transfer/apk.cms.part-02
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - name: Transfer encrypted volume 03
-        uses: actions/upload-artifact@v4
-        with:
-          name: oceans-0.6.0-prueba-${{ matrix.abi }}-encrypted-03
-          path: ${{ runner.temp }}/oceans-transfer/apk.cms.part-03
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - name: Transfer encrypted volume 04
-        uses: actions/upload-artifact@v4
-        with:
-          name: oceans-0.6.0-prueba-${{ matrix.abi }}-encrypted-04
-          path: ${{ runner.temp }}/oceans-transfer/apk.cms.part-04
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - name: Transfer encrypted volume 05
-        uses: actions/upload-artifact@v4
-        with:
-          name: oceans-0.6.0-prueba-${{ matrix.abi }}-encrypted-05
-          path: ${{ runner.temp }}/oceans-transfer/apk.cms.part-05
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
       - name: Run the included library snapshot tests
         if: matrix.abi == 'arm64'
         shell: bash
         run: |
           ./gradlew :app:testArm64FossDebugUnitTest --tests com.mochyy.mochymusic.account.OceansLibrarySnapshotTest -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary
-      - name: Check Android installation and update compatibility
+
+      - name: Android backup and restore across restarts
         if: matrix.abi == 'universal'
-        env:
-          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          gh run download 48689908597 --repo "$GITHUB_REPOSITORY" \
-            --name app-universal-foss-debug --dir "$RUNNER_TEMP/oceans-beta"
-          beta="$RUNNER_TEMP/oceans-beta/app-universal-foss-debug.apk"
-          if ! printf '%s  %s\n' c3e67da9c7363626d26f2d6f18e9e3ee4289cc0394fb025eb43e59899373a4b4 "$beta" | sha256sum --check; then
-            echo "::warning::The original distributed 0.5.0 binary is unavailable. The following Android checks use the public 0.4.0 beta.1 only."
-            beta="$RUNNER_TEMP/oceans-beta-0.4.0-beta.1.apk"
-            curl --fail --silent --show-error --location --output "$beta" \
-              "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/refs/heads/downloads/v0.4.0-beta.1/Oceans-v0.4.0-beta.1-universal-debug.apk"
-            printf '%s  %s\n' 4dec84e5a1a837b8496512212704c8e31561d618d43f8eee324805936e5f8309 "$beta" | sha256sum --check
-          fi
-          debug=$(find app/build/outputs/apk -name '*-foss-debug.apk' -print -quit)
-          fast=$(find app/build/outputs/apk -name '*-foss-fast.apk' -print -quit)
           sdkmanager --install 'emulator' 'system-images;android-34;default;x86_64'
-          printf 'no\n' | avdmanager create avd --name oceans-migration --package 'system-images;android-34;default;x86_64'
+          echo no | avdmanager create avd --name oceans-migration --package 'system-images;android-34;default;x86_64'
           sudo chmod a+rw /dev/kvm
-          "$ANDROID_HOME/emulator/emulator" -avd oceans-migration -no-window -gpu swiftshader -no-snapshot -no-audio -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          trap 'tail -n 40 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          "$ANDROID_HOME/emulator/emulator" -avd oceans-migration -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'tail -n 30 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
           timeout 360 adb wait-for-device
           timeout 360 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
-          adb install "$beta"
-          adb install "$fast"
-          adb shell pm path app.oceans.music.next.debug
-          adb shell pm path app.oceans.music.next.fast
-          if output=$(adb install -r "$debug" 2>&1); then
-            printf '%s\n' "$output"
-            echo "::warning::Android accepted the update. A seeded library migration still needs verification."
-          else
-            printf '%s\n' "$output"
-            grep -F INSTALL_FAILED_UPDATE_INCOMPATIBLE <<< "$output"
-            echo "::warning::Android rejected the in-place update because the signing certificates differ. Full recovery still needs verification."
-          fi
+          adb install -t "$(find app/build/outputs/apk -name '*-foss-debug.apk' -print -quit)"
+          adb install -t "$(find app/build/outputs/apk -iname '*-androidtest.apk' -print -quit)"
+          pkg=app.oceans.music.next.debug
+          phase() {
+            timeout 150 adb shell am instrument -w -e disposable yes -e class "com.mochyy.mochymusic.OceansMigrationTest#$1" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/test.log"
+            grep -F 'OK (1 test)' "$RUNNER_TEMP/test.log"
+            adb shell am force-stop "$pkg"
+          }
+          phase exportLibrary
+          adb exec-out run-as "$pkg" cat cache/oceans-test.zip > "$RUNNER_TEMP/test.zip"
+          unzip -t "$RUNNER_TEMP/test.zip"
+          adb shell pm clear "$pkg"
+          adb shell run-as "$pkg" mkdir -p cache
+          adb shell -T "run-as $pkg sh -c 'cat > cache/oceans-test.zip'" < "$RUNNER_TEMP/test.zip"
+          phase importLibrary
+          phase verifyLibrary
+          phase verifyLibrary
