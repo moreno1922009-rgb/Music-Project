@@ -118,13 +118,22 @@ object TransferRestore {
     }
 
     private fun replaceDatabase(target: File, staged: File) {
-        if (!staged.exists()) return
+        check(staged.isFile && staged.length() > 0)
         target.parentFile?.mkdirs()
-        // a leftover wal from the empty database would be replayed onto the imported one and break it
-        listOf("", "-wal", "-shm", "-journal").forEach { File(target.path + it).delete() }
-        if (!staged.renameTo(target)) {
-            staged.copyTo(target, overwrite = true)
+        // Runs before Room opens. Fold committed changes into the old file before
+        // removing its sidecars. A failed rename must leave the original in place.
+        if (target.isFile) {
+            android.database.sqlite.SQLiteDatabase.openDatabase(
+                target.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE,
+                android.database.DatabaseErrorHandler { throw IllegalStateException("Cannot open existing database") }
+            ).use { foldIntoOneFile(it) }
         }
+        listOf("-wal", "-shm", "-journal").forEach {
+            val sidecar = File(target.path + it)
+            check(!sidecar.exists() || sidecar.delete())
+        }
+        // Both paths are in private app storage. Never fall back to truncating the live file.
+        android.system.Os.rename(staged.path, target.path)
     }
 
     // merged into what's there, so anything set during onboarding that the old app never had stays
