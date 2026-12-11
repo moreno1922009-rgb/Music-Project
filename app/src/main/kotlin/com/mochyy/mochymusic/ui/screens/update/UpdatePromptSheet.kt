@@ -1,9 +1,9 @@
 package com.mochyy.mochymusic.ui.screens.update
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -45,11 +47,14 @@ import androidx.compose.ui.unit.sp
 import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.core.updater.GithubRelease
+import com.mochyy.mochymusic.core.updater.canInstallPackages
 import com.mochyy.mochymusic.core.updater.downloadApk
 import com.mochyy.mochymusic.core.updater.formatBytes
 import com.mochyy.mochymusic.core.updater.installApk
 import com.mochyy.mochymusic.ui.player.menu.MenuRowSurface
 import com.mochyy.mochymusic.ui.player.menu.MenuSheetSurface
+import com.mochyy.mochymusic.ui.oceans.OceansWaterRings
+import com.mochyy.mochymusic.ui.oceans.oceansNavigationMillis
 import kotlinx.coroutines.launch
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.sheetHandleRoom
@@ -72,21 +77,18 @@ fun UpdatePromptSheet(
     var error by remember { mutableStateOf<String?>(null) }
     val progress = remember { mutableFloatStateOf(0f) }
 
-    var readyToInstall by remember(release.apkName) {
-        mutableStateOf(com.mochyy.mochymusic.core.updater.isDownloaded(context, release))
-    }
-
-    var needsPermission by remember { mutableStateOf(false) }
     val installPermissionMessage = stringResource(R.string.supplemental_install_permission)
     val downloadFailedMessage = stringResource(R.string.download_failed)
+    val installerFailedMessage = stringResource(R.string.oceans_update_installer_failed)
+    val showWave = oceansNavigationMillis() > 0
+    val wave = remember(release.tag) { Animatable(0f) }
+    LaunchedEffect(release.tag, showWave) {
+        if (showWave) wave.animateTo(1f, tween(850))
+    }
 
     val startInstall: (java.io.File) -> Unit = { file ->
-        if (installApk(context, file)) {
-            needsPermission = false
-        } else {
-            needsPermission = true
-            readyToInstall = true
-            error = installPermissionMessage
+        if (!installApk(context, file)) {
+            error = if (!canInstallPackages(context)) installPermissionMessage else installerFailedMessage
         }
     }
 
@@ -117,10 +119,11 @@ fun UpdatePromptSheet(
                     .clip(CircleShape)
                     .background(CardSurface)
             ) {
+                if (showWave) OceansWaterRings({ wave.value }, Offset(.5f, .5f), Modifier.matchParentSize())
                 Icon(
-                    painter = painterResource(R.drawable.ic_mochy_mark),
+                    painter = painterResource(R.drawable.oceans_launcher),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = Color.Unspecified,
                     modifier = Modifier.size(52.dp),
                 )
             }
@@ -182,7 +185,7 @@ fun UpdatePromptSheet(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = release.apkName ?: "mochy.apk",
+                        text = release.apkName ?: "Oceans.apk",
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -217,8 +220,6 @@ fun UpdatePromptSheet(
                 label = when {
                     downloading -> stringResource(R.string.supplemental_update_downloading, (animatedProgress * 100).toInt())
                     release.apkUrl == null -> stringResource(R.string.supplemental_update_no_apk)
-                    needsPermission -> stringResource(R.string.supplemental_install_here)
-                    readyToInstall -> stringResource(R.string.supplemental_install_here)
                     else -> stringResource(R.string.supplemental_install_here)
                 },
                 dimmed = release.apkUrl == null,
@@ -236,7 +237,7 @@ fun UpdatePromptSheet(
                             downloading = false
                             result.fold(
                                 onSuccess = { startInstall(it) },
-                                onFailure = { error = it.message ?: downloadFailedMessage },
+                                onFailure = { error = downloadFailedMessage },
                             )
                         }
                     }

@@ -35,8 +35,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mochyy.mochymusic.R
-import com.mochyy.mochymusic.constants.EnableElementBlurAnimatorKey
 import com.mochyy.mochymusic.utils.rememberPreference
+import kotlinx.coroutines.delay
 import kotlin.math.hypot
 
 @Composable
@@ -65,7 +65,7 @@ internal val OceansConnectionSoundKey = androidx.datastore.preferences.core.bool
 internal fun OceansConnectionWave() {
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
-    val (animate) = rememberPreference(EnableElementBlurAnimatorKey, true)
+    val animate = oceansNavigationMillis() > 0
     val playSound by rememberUpdatedState(rememberOceansWaterSound(R.raw.oceans_audio_wave))
     val (connectionSound) = rememberPreference(OceansConnectionSoundKey, true)
     val soundEnabled by rememberUpdatedState(connectionSound)
@@ -119,9 +119,13 @@ internal fun OceansConnectionWave() {
         onDispose { owner.lifecycle.removeObserver(observer); stop() }
     }
     val connected = event ?: return
-    LaunchedEffect(connected) {
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(1180, easing = LinearEasing))
+    LaunchedEffect(connected, animate) {
+        if (animate) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(1180, easing = LinearEasing))
+        } else {
+            delay(1180)
+        }
         event = null
     }
     Box(Modifier.fillMaxSize()) {

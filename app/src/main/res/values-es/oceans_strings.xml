@@ -11,4 +11,5 @@
     <string name="oceans_track_unavailable">No se pudo reproducir esta pista. Comprueba tu conexión o prueba otra versión.</string>
     <string name="oceans_surround_title">Procesamiento envolvente</string>
     <string name="oceans_surround_description">Procesamiento por software. La decodificación Dolby y el espacializador de Android dependen de la fuente y del dispositivo.</string>
+    <string name="oceans_update_installer_failed">No se pudo abrir el instalador de Android. Toca Instalar aquí para reintentar.</string>
 </resources>

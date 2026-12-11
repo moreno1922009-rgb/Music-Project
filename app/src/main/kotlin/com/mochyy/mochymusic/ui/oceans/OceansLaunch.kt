@@ -21,7 +21,12 @@ import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.ui.launch.LaunchGate
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val IntroMotionMillis = 1320
+private const val DropImpactMillis = 330L
 
 @Composable
 internal fun OceansLaunchOverlay(enabled: Boolean, essentialsReady: Boolean) {
@@ -29,30 +34,32 @@ internal fun OceansLaunchOverlay(enabled: Boolean, essentialsReady: Boolean) {
     var visible by rememberSaveable { mutableStateOf(true) }
     val duration = oceansNavigationMillis()
     val progress = remember { Animatable(0f) }
+    val reveal = remember { Animatable(0f) }
+    val ready by rememberUpdatedState(essentialsReady)
     val sound by rememberUpdatedState(rememberOceansWaterSound(R.raw.oceans_launch_drop))
-    LaunchedEffect(essentialsReady, duration) {
-        if (!visible) return@LaunchedEffect
-        if (duration == 0 && !essentialsReady) LaunchGate.skip()
-    }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(duration) {
         if (!visible) return@LaunchedEffect
         try {
             if (duration > 0) {
+                // The first Compose frame stays opaque underneath Android's splash.
+                LaunchGate.awaitSplashGone(1500L)
                 coroutineScope {
-                    launch { delay(218); sound() }
-                    progress.animateTo(1f, tween(900, easing = LinearEasing))
+                    launch { delay(DropImpactMillis); sound() }
+                    progress.animateTo(1f, tween(IntroMotionMillis, easing = LinearEasing))
                 }
+                withTimeoutOrNull(650L) { snapshotFlow { ready }.first { it } }
+                reveal.animateTo(1f, tween(170))
             }
         } finally {
             visible = false
             LaunchGate.skip()
         }
     }
-    if (!visible) return
+    if (!visible || duration == 0) return
     val accent = OceanCyan
     val background = Brush.verticalGradient(listOf(OceanNavy, OceanPanel, OceanNavy))
     Box(Modifier.fillMaxSize().graphicsLayer {
-        alpha = 1f - ((progress.value - .82f) / .18f).coerceIn(0f, 1f)
+        alpha = 1f - reveal.value
     }.background(background), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val p = progress.value

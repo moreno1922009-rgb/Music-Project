@@ -259,6 +259,7 @@ fun LyricsGlowLine(
     blend: LyricsBackdropBlend? = null,
     // read inside graphicsLayer/draw so scroll start/stop suppresses blur and wave without recomposing every row
     suppressEffectsProvider: () -> Boolean = { suppressEffects },
+    oceanStyle: com.mochyy.mochymusic.ui.oceans.OceansLyricStyle = com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Classic,
 ) {
     val wordMotion = motionStyle.risesWords
     val targetAlpha = restingAlphaOf(state)
@@ -291,9 +292,11 @@ fun LyricsGlowLine(
     )
 
     val baseColor = LocalContentColor.current
+    val karaoke = oceanStyle == com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Karaoke
+    val highlightColor = if (karaoke) Color(0xFF62E6FF) else Color.White
     // eased with the alpha and scale, and read only while drawing so the fade doesn't recompose the line every frame
     val lineColor = com.mochyy.mochymusic.ui.utils.animateColorOnChange(
-        target = if (state == LyricsLineState.ACTIVE) Color.White else baseColor,
+        target = if (state == LyricsLineState.ACTIVE) highlightColor else baseColor,
         spec = tween(durationMillis = 600),
     )
     val textColor = remember(lineColor) { ColorProducer { lineColor.value } }
@@ -326,7 +329,8 @@ fun LyricsGlowLine(
     val leadText = parts.lead
     val words = parts.leadWords
     // a word-timed line sweeps while it's sung, the only kind whose words still to come stay dim
-    val sweepsWords = !words.isNullOrEmpty() && leadText.isNotEmpty()
+    val sweepsWords = !words.isNullOrEmpty() && leadText.isNotEmpty() &&
+        (karaoke || oceanStyle == com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Classic)
     val hasRuby = !ruby.isNullOrEmpty()
     val leadStyle = MaterialTheme.typography.headlineSmall.copy(
         fontSize = LyricsFontSize,
@@ -343,8 +347,7 @@ fun LyricsGlowLine(
 
     // a derived flag reading waveAmplitudeState.value, so the fade doesn't recompose the line on every frame
     val waveLingers by remember(waveAmplitudeState) { derivedStateOf { waveAmplitudeState.value > 0.01f } }
-    val sweepActive = !words.isNullOrEmpty() && (state == LyricsLineState.ACTIVE || waveLingers)
-    val karaokeActive = sweepActive && leadText.isNotEmpty()
+    val karaokeActive = sweepsWords && (state == LyricsLineState.ACTIVE || waveLingers)
     val litOrLingering = state == LyricsLineState.ACTIVE || waveLingers
 
     Column(
@@ -453,7 +456,7 @@ fun LyricsGlowLine(
                 fontWeight = LyricsSungWeight,
                 baseColor = unsungColor,
 
-                highlightColor = Color.White,
+                highlightColor = highlightColor,
                 // The reading is drawn below, in one place for both paths. It used to move into
                 // the karaoke block when the line went active (above any backing vocal, and at a
                 // dimmer colour) and back out when it ended, so it jumped every line change.

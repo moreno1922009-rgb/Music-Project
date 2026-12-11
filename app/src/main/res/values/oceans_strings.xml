@@ -7,6 +7,7 @@
     <string name="oceans_expand_player">Open player</string>
     <string name="oceans_search_error">Could not search the catalog. Check your connection and try again.</string>
     <string name="oceans_retry">Retry</string>
+    <string name="oceans_update_installer_failed">Could not open the Android installer. Tap Install here to try again.</string>
     <string name="oceans_audio_route">Selected or estimated audio route: %1$s</string>
     <string name="oceans_audio_route_note">USB availability and Audio Pass depend on the active device. Direct or bit-perfect output can bypass app effects.</string>
     <string name="oceans_track_unavailable">This track could not be played. Check your connection or try another version.</string>

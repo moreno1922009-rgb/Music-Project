@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.pm.PackageInfoCompat
+import com.mochyy.mochymusic.BuildConfig
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import timber.log.Timber
 import java.io.File
@@ -155,6 +157,12 @@ object ApkVerifier {
         }
         if (archiveInfo.packageName != context.packageName) {
             Timber.w("Update APK packageName mismatch: ${archiveInfo.packageName}")
+            return false
+        }
+        if (context.packageName.startsWith("app.oceans.") &&
+            PackageInfoCompat.getLongVersionCode(archiveInfo) <= BuildConfig.VERSION_CODE.toLong()
+        ) {
+            Timber.w("Oceans update APK does not advance the installed version code")
             return false
         }
         val archiveDigests = signingDigestsOf(archiveInfo)

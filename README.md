@@ -2,6 +2,35 @@
 
 Oceans is an Android music player adapted from [Mochy Music by realidkroo](https://github.com/realidkroo/Mochy-Music). See NOTICE for the pinned source and Oceans asset credits.
 
+## Oceans para Linux Mint XFCE
+
+**Oceans Desktop 0.1.0** ejecuta la edición de escritorio directamente en Linux con GTK y GStreamer. Incluye búsqueda y reproducción de Audius y la demo «Pulso azul».
+
+- [Descargar instalador .deb](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/desktop/v0.1.0/oceans-desktop_0.1.0_all.deb)
+- [Código fuente e instrucciones](https://github.com/moreno1922009-rgb/Music-Project/tree/oceans/desktop/v0.1.0)
+
+```sh
+sudo apt install ./oceans-desktop_0.1.0_all.deb
+```
+
+Abre Oceans desde **Multimedia** después de instalar.
+
+## Descargas de Oceans para Android
+
+Compilaciones de prueba (debug), de la más nueva a la más antigua. Si solo quieres probar la última, elige **v0.4.0 beta.1**.
+
+| Versión | APK | Cambios y código correspondiente |
+| --- | --- | --- |
+| **v0.4.0 beta.1** | [APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.4.0-beta.1/Oceans-v0.4.0-beta.1-arm64-debug.apk) · [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.4.0-beta.1/Oceans-v0.4.0-beta.1-universal-debug.apk) | Corrección de renderizado al abrir en tablet. ARM64 para Redmi Pad Pro. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/refs/tags/v0.4.0-beta.1) |
+| **v0.4.0 beta** | [Descargar APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.4.0-beta/Oceans-v0.4.0-beta-universal-debug.apk) | Teléfonos, tablets y Google TV. Incluye recomendaciones, paletas y Cuenta Oceans. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/refs/tags/v0.4.0-beta) |
+| **v0.3.0** | [Descargar APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.3.0/Oceans-v0.3.0-arm64-debug.apk) | Nueva barra adaptable con progreso interactivo. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/v0.3.0) |
+| **v0.2.0 · Detalles de interfaz** | [Descargar APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.2.0-interface-details/Oceans-v0.2.0-interfaz-detalles-arm64-debug.apk) | Revisión del rediseño. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/ded598b1ef0379d46fec61bac30984258234a9e4) |
+| **v0.2.0 · Tablet** | [Descargar APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.2.0/Oceans-v0.2.0-arm64-debug.apk) | Primera compilación de v0.2.0 con interfaz para tablet. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/8852726fdd633c19025099097c53f4492b1b0c3a) |
+| **v0.1.1** | [Descargar APK](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.1.1/Oceans-0.1.1-debug.apk) | Búsqueda en Audius con filtros y mejoras a la cola. [Notas de versión](https://github.com/moreno1922009-rgb/Music-Project/releases/tag/v0.1.1) |
+| **v0.1.0** | [Descargar APK](https://github.com/moreno1922009-rgb/Music-Project/releases/download/v0.1.0/Oceans-debug.apk) | Primera compilación: modo invitado, Audius y demo sin conexión. [Notas de versión](https://github.com/moreno1922009-rgb/Music-Project/releases/tag/v0.1.0) |
+
+Las compilaciones v0.1.x requieren Android 8 o posterior. Las APK ARM64 v0.2.x y v0.3.0 y las APK v0.4.0 beta y beta.1 requieren Android 7 o posterior. Las compilaciones de prueba no siempre comparten paquete o firma. Si Android pide desinstalar una versión anterior, ten en cuenta que desinstalar borra los datos locales de esa app.
+
 <img width="1799" height="927" alt="Frame 420" src="https://github.com/user-attachments/assets/c5e1d307-ecc4-4c26-a88f-f4f468c8e434" />
 
 <div align="center">

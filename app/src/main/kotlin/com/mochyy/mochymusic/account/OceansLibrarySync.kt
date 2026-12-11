@@ -14,85 +14,102 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 
-/** Explicit first merge. Existing rows, local audio paths and device-only playlist entries stay local. */
 internal object OceansLibrarySync {
     enum class Result { Saved, DifferentAccount, Conflict }
 
     private val mutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val reservedPlaylists = setOf(PlaylistEntity.LIKED_PLAYLIST_ID, PlaylistEntity.DOWNLOADED_PLAYLIST_ID)
 
     suspend fun sync(context: Context, database: MusicDatabase, session: OceansSupabase.Session): Result =
         mutex.withLock {
             val owner = AtomicFile(File(context.noBackupFilesDir, "oceans-library-owner"))
-            var bound = withContext(Dispatchers.IO) {
+            val baseline = AtomicFile(File(context.noBackupFilesDir, "oceans-library-baseline"))
+            val userId = withContext(Dispatchers.IO) {
                 if (owner.baseFile.exists()) owner.readFully().decodeToString() else null
             }
-            if (bound != null && bound != session.userId) return@withLock Result.DifferentAccount
+            if (userId != null && userId != session.userId) return@withLock Result.DifferentAccount
+            val previous = withContext(Dispatchers.IO) {
+                if (userId != null && baseline.baseFile.exists()) {
+                    decode(baseline.readFully().decodeToString())
+                } else null
+            }
 
             repeat(3) {
                 val response = OceansSupabase.readLibrary(session.access)
-                val remote = json.decodeFromJsonElement(Library.serializer(), response.getValue("library"))
-                check(remote.schemaVersion == 1)
+                val remote = json.decodeFromJsonElement(
+                    OceansLibrarySnapshot.serializer(), response.getValue("library"),
+                ).also { check(it.schemaVersion == 1) }.normalized()
                 val revision = response.getValue("revision").jsonPrimitive.long
+                if (userId == null) withContext(Dispatchers.IO) { owner.writeText(session.userId) }
 
-                if (bound == null) withContext(Dispatchers.IO) {
-                    val output = owner.startWrite()
-                    try {
-                        output.write(session.userId.encodeToByteArray())
-                        owner.finishWrite(output)
-                        bound = session.userId
-                    } catch (error: Exception) {
-                        owner.failWrite(output)
-                        throw error
-                    }
-                }
-
-                lateinit var snapshot: Library
-                database.withTransaction {
-                    merge(remote)
-                    snapshot = librarySnapshot()
-                }
-                if (snapshot == remote || OceansSupabase.saveLibrary(
-                        session.access, revision, json.encodeToJsonElement(snapshot).jsonObject,
+                lateinit var local: OceansLibrarySnapshot
+                database.withTransaction { local = librarySnapshot() }
+                val merged = mergeOceansLibrary(previous, local, remote)
+                if (merged == remote || OceansSupabase.saveLibrary(
+                        session.access, revision, json.encodeToJsonElement(merged).jsonObject,
                     )
-                ) return@withLock Result.Saved
+                ) {
+                    database.withTransaction {
+                        val latest = librarySnapshot()
+                        val result = if (latest == local) merged else mergeOceansLibrary(local, latest, merged)
+                        applySnapshot(result, latest)
+                    }
+                    withContext(Dispatchers.IO) {
+                        baseline.writeText(json.encodeToString(OceansLibrarySnapshot.serializer(), merged))
+                    }
+                    return@withLock Result.Saved
+                }
             }
             Result.Conflict
         }
 
-    private fun MusicDatabase.librarySnapshot(): Library {
-        val rows = oceansLibrarySongs()
-        val ids = rows.mapTo(HashSet()) { it.song.id }
-        return Library(
-            songs = rows.map { row ->
-                val song = row.song
-                Track(song.id, song.title, song.duration, song.thumbnailUrl?.https(), song.albumName,
-                    song.inLibrary != null, song.isVideo, row.artists.map { Artist(it.id, it.name) })
-            },
-            favorites = rows.filter { it.song.liked }.map { it.song.id },
-            playlists = oceansLibraryPlaylists().filterNot { it.id in reservedPlaylists }.map { playlist ->
-                ListSnapshot(playlist.id, playlist.name, playlist.description, playlist.thumbnailUrl?.https(),
-                    oceansPlaylistEntries(playlist.id).map { it.songId }.filter { it in ids })
-            },
-        )
+    private fun decode(snapshot: String) =
+        json.decodeFromString(OceansLibrarySnapshot.serializer(), snapshot)
+            .also { check(it.schemaVersion == 1) }.normalized()
+
+    private fun AtomicFile.writeText(value: String) {
+        val output = startWrite()
+        try {
+            output.write(value.encodeToByteArray())
+            finishWrite(output)
+        } catch (error: Exception) {
+            failWrite(output)
+            throw error
+        }
     }
 
-    private fun MusicDatabase.merge(remote: Library) {
+    private fun MusicDatabase.librarySnapshot(): OceansLibrarySnapshot {
+        val rows = oceansLibrarySongs()
+        val ids = rows.mapTo(HashSet()) { it.song.id }
+        return OceansLibrarySnapshot(
+            songs = rows.map { row ->
+                val song = row.song
+                OceansLibrarySnapshot.Track(song.id, song.title, song.duration, song.thumbnailUrl?.https(),
+                    song.albumName, song.inLibrary != null && !song.addedByLike, song.isVideo,
+                    row.artists.map { OceansLibrarySnapshot.Artist(it.id, it.name) })
+            },
+            favorites = rows.filter { it.song.liked }.map { it.song.id },
+            playlists = oceansLibraryPlaylists().map { playlist ->
+                OceansLibrarySnapshot.Playlist(playlist.id, playlist.name, playlist.description,
+                    playlist.thumbnailUrl?.https(), oceansPlaylistEntries(playlist.id).map { it.songId }.filter { it in ids })
+            },
+        ).normalized()
+    }
+
+    private fun MusicDatabase.applySnapshot(next: OceansLibrarySnapshot, local: OceansLibrarySnapshot) {
         val now = LocalDateTime.now()
-        val favorites = remote.favorites.toHashSet()
-        val receivedIds = HashSet<String>()
-        for (song in remote.songs) {
-            if (song.id.isBlank() || song.title.isBlank() || !receivedIds.add(song.id)) continue
+        val favorites = next.favorites.toHashSet()
+        val nextSongs = next.songs.associateBy { it.id }
+        for (song in next.songs) {
             val existing = getSongByIdBlocking(song.id)?.song
             val favorite = song.id in favorites
+            if (existing?.isLocal == true) continue
             if (existing == null) {
                 insert(SongEntity(id = song.id, title = song.title, duration = song.duration,
                     thumbnailUrl = song.cover?.https(), albumName = song.album, liked = favorite,
@@ -103,56 +120,74 @@ internal object OceansLibrarySync {
                         insert(ArtistEntity(id = artist.id, name = artist.name))
                         insert(SongArtistMap(songId = song.id, artistId = artist.id, position = position))
                     }
-            } else if (!existing.isLocal && ((favorite && !existing.liked) ||
-                    ((song.saved || favorite) && existing.inLibrary == null))) {
-                update(existing.copy(
-                    liked = existing.liked || favorite,
-                    likedDate = existing.likedDate ?: now.takeIf { favorite },
-                    inLibrary = existing.inLibrary ?: now,
-                    addedByLike = existing.addedByLike || (existing.inLibrary == null && favorite && !song.saved),
-                ))
+            } else {
+                val updated = existing.copy(
+                    thumbnailUrl = existing.thumbnailUrl ?: song.cover?.https(),
+                    liked = favorite,
+                    likedDate = (existing.likedDate ?: now).takeIf { favorite },
+                    inLibrary = (existing.inLibrary ?: now).takeIf { song.saved || favorite },
+                    addedByLike = favorite && !song.saved,
+                )
+                if (updated != existing) update(updated)
             }
         }
-        for (playlist in remote.playlists.distinctBy { it.id }) {
-            if (playlist.id.isBlank() || playlist.id in reservedPlaylists || playlist.name.isBlank()) continue
+        for (song in local.songs) {
+            if (song.id in nextSongs) continue
+            val existing = getSongByIdBlocking(song.id)?.song ?: continue
+            if (!existing.isLocal && (existing.liked || existing.inLibrary != null)) {
+                update(existing.copy(liked = false, likedDate = null, inLibrary = null, addedByLike = false))
+            }
+        }
+
+        val localLists = local.playlists.associateBy { it.id }
+        val sharedTrackIds = nextSongs.keys + local.songs.map { it.id }
+        for (playlist in next.playlists) {
             val existing = playlistEntity(playlist.id)
-            if (existing == null) insert(PlaylistEntity(id = playlist.id, name = playlist.name,
-                thumbnailUrl = playlist.cover?.https(), description = playlist.description,
-                isLocal = true, bookmarkedAt = now))
-            val local = oceansPlaylistEntries(playlist.id)
-            val remaining = local.groupingBy { it.songId }.eachCount().toMutableMap()
-            var position = (local.maxOfOrNull { it.position } ?: -1) + 1
-            for (id in playlist.tracks) {
-                if (id !in receivedIds) continue
-                val count = remaining[id] ?: 0
-                if (count > 0) remaining[id] = count - 1
-                else insert(PlaylistSongMap(playlistId = playlist.id, songId = id, position = position++))
+            val cover = existing?.thumbnailUrl?.takeIf { it.https() == null } ?: playlist.cover?.https()
+            if (existing == null) {
+                insert(PlaylistEntity(id = playlist.id, name = playlist.name, thumbnailUrl = cover,
+                    description = playlist.description, isLocal = true, bookmarkedAt = now))
+            } else {
+                val updated = existing.copy(name = playlist.name, description = playlist.description, thumbnailUrl = cover)
+                if (updated != existing) update(updated)
+            }
+            if (localLists[playlist.id]?.tracks != playlist.tracks) {
+                replaceTrackOrder(playlist, sharedTrackIds)
+            }
+        }
+
+        val nextLists = next.playlists.mapTo(HashSet()) { it.id }
+        for (playlist in local.playlists.filterNot { it.id in nextLists }) {
+            val existing = playlistEntity(playlist.id) ?: continue
+            // A remote deletion never discards a device-only track or a locally stored cover.
+            val containsLocalFiles = oceansPlaylistEntries(playlist.id).any { it.songId !in sharedTrackIds }
+            val hasLocalCover = existing.thumbnailUrl?.let { it.https() == null } ?: false
+            if (!containsLocalFiles && !hasLocalCover) {
+                if (existing.isLocal) delete(existing) else update(existing.copy(bookmarkedAt = null))
             }
         }
     }
 
+    private fun MusicDatabase.replaceTrackOrder(
+        playlist: OceansLibrarySnapshot.Playlist,
+        sharedTrackIds: Set<String>,
+    ) {
+        val current = oceansPlaylistEntries(playlist.id)
+        val bySong = current.filter { it.songId in sharedTrackIds }.groupBy { it.songId }
+            .mapValues { ArrayDeque(it.value) }
+        val shared = ArrayDeque(playlist.tracks.map { id ->
+            bySong[id]?.removeFirstOrNull() ?: PlaylistSongMap(playlistId = playlist.id, songId = id, position = 0)
+        })
+        val reordered = buildList {
+            for (entry in current) {
+                if (entry.songId !in sharedTrackIds) add(entry)
+                else shared.removeFirstOrNull()?.let(::add)
+            }
+            addAll(shared)
+        }
+        clearPlaylist(playlist.id)
+        reordered.forEachIndexed { index, entry -> insert(entry.copy(position = index)) }
+    }
+
     private fun String.https(): String? = takeIf { it.startsWith("https://") }
-
-    @Serializable
-    private data class Library(
-        val schemaVersion: Int = 1,
-        val songs: List<Track> = emptyList(),
-        val favorites: List<String> = emptyList(),
-        val playlists: List<ListSnapshot> = emptyList(),
-    )
-
-    @Serializable
-    private data class Track(
-        val id: String, val title: String, val duration: Int,
-        val cover: String?, val album: String?, val saved: Boolean,
-        val video: Boolean, val artists: List<Artist>,
-    )
-
-    @Serializable private data class Artist(val id: String, val name: String)
-
-    @Serializable
-    private data class ListSnapshot(
-        val id: String, val name: String, val description: String?,
-        val cover: String?, val tracks: List<String>,
-    )
 }

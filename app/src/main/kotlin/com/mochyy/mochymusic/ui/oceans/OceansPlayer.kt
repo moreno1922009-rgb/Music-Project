@@ -158,7 +158,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                                 OceansPlayerStyle.Stage -> LyricsScreen(
                                     onClose = { setPlayerStyle(OceansPlayerStyle.Default) }, screenHeight = screenHeight,
                                     contentBottomInset = 0.dp, showHeader = false, onSwitchSource = { sources = true },
-                                    modifier = modifier.fillMaxSize(), oceanStyle = OceansLyricStyle.Cinema,
+                                    modifier = modifier.fillMaxSize(), oceanStyle = lyricsStyle,
                                 )
                                 OceansPlayerStyle.Pulse -> if (foreground && state.isExpandedOrExpanding) {
                                     OceansPulse(track.thumbnailUrl, transport.isPlaying && motion)

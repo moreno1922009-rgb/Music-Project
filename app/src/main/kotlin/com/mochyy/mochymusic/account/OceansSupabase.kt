@@ -58,7 +58,7 @@ internal object OceansSupabase {
             .appendQueryParameter("code_challenge_method", "s256")
             .build()
 
-    suspend fun exchangeRecovery(code: String, verifier: String): Session =
+    suspend fun exchangePkce(code: String, verifier: String): Session =
         send("/auth/v1/token?grant_type=pkce", "auth_code" to code, "code_verifier" to verifier).session()
 
     suspend fun updatePassword(access: String, password: String) {
@@ -97,6 +97,9 @@ internal object OceansSupabase {
             else -> error("Unexpected library response")
         }
     }
+
+    suspend fun playbackRpc(operation: String, access: String, payload: JsonObject): JsonElement =
+        sendJson("/rest/v1/rpc/oceans_playback_$operation", payload, access)
 
     private suspend fun verify(email: String, code: String, type: String): Session =
         send("/auth/v1/verify", "email" to email, "token" to code, "type" to type).session()

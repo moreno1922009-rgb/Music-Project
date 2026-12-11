@@ -202,7 +202,10 @@ private fun DockTab(screen: Screens, active: Boolean, onSelect: () -> Unit, modi
 internal fun oceansNavigationMillis(): Int {
     val (motion) = rememberPreference(EnableElementBlurAnimatorKey, true)
     val (speed) = rememberPreference(AnimationSpeedKey, 1f)
-    return if (motion) (260 / speed.coerceIn(0.5f, 2f)).toInt() else 0
+    val systemMotion = android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled()
+    return if (motion && systemMotion) {
+        (260 / speed.coerceIn(0.5f, 2f)).toInt()
+    } else 0
 }
 
 @Composable

@@ -55,6 +55,7 @@ import com.mochyy.mochymusic.link.phone.PhoneLinkHost
 import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
 import com.mochyy.mochymusic.ui.component.PopupSheetHandle
 import com.mochyy.mochymusic.ui.component.PopupSheetState
+import com.mochyy.mochymusic.ui.oceans.LocalOceansHandoff
 import com.mochyy.mochymusic.ui.player.menu.MenuRowSurface
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import kotlinx.coroutines.delay
@@ -110,6 +111,24 @@ private fun ColumnScope.DeviceIntegrationContent(link: DevicesLink) {
         Spacer(Modifier.height(14.dp))
         HeroCard()
         Spacer(Modifier.height(22.dp))
+
+        LocalOceansHandoff.current?.let { handoff ->
+            GroupLabel("Equipos de tu Cuenta Oceans")
+            Spacer(Modifier.height(10.dp))
+            Text(handoff.status ?: if (handoff.devices.isEmpty()) {
+                "Abre Oceans en otro equipo con la misma cuenta para transferir la canción actual."
+            } else {
+                "Elige un equipo para continuar allí la canción y su posición."
+            }, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = Muted)
+            handoff.devices.forEach { device ->
+                Spacer(Modifier.height(8.dp))
+                PillButton(device.name, bright = false, enabled = !handoff.sending, onClick = { handoff.send(device) })
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("La salida local de audio se elige en Dispositivos y USB.",
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = Muted)
+            Spacer(Modifier.height(22.dp))
+        }
 
         if (devices.isNotEmpty()) {
             GroupLabel(stringResource(R.string.devices_mine).uppercase())

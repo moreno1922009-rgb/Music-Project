@@ -5,7 +5,11 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import com.mochyy.mochymusic.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
@@ -87,6 +91,12 @@ private const val CacheTtlMillis = 15L * 60L * 1000L
 
 // older releases in this repo are the app under its old id, so "downgrade" to one would add a second app instead
 private val FirstReleaseWithThisId = FullVersion(major = 8, minor = 2, patch = 3)
+private val FirstOceansUpdate = FullVersion(major = 0, minor = 6, patch = 0)
+private val OceansReleaseTag = Regex("""v?\d+\.\d+\.\d+""")
+private val isOceansBuild = BuildConfig.APPLICATION_ID.startsWith("app.oceans.")
+private val receivesOceansUpdates = BuildConfig.APPLICATION_ID in setOf(
+    "app.oceans.music.next", "app.oceans.music.next.debug",
+)
 
 /** A release with the version it was parsed to, so it can be compared without parsing again. */
 private class ParsedRelease(val version: FullVersion, val release: GithubRelease)
@@ -99,11 +109,11 @@ private var inFlight: kotlinx.coroutines.Deferred<Result<List<ParsedRelease>>>? 
 private val updateScope = kotlinx.coroutines.CoroutineScope(
     kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
 )
+private val apkDownloadLock = Mutex()
 
 /** Every published release, asked for once and shared for [CacheTtlMillis] unless [force]d. */
 private suspend fun getReleases(force: Boolean): Result<List<ParsedRelease>> {
-    // The updater in the upstream app is for Mochy signing identities and version numbers.
-    if (BuildConfig.APPLICATION_ID.startsWith("app.oceans.")) return Result.success(emptyList())
+    if (isOceansBuild && !receivesOceansUpdates) return Result.success(emptyList())
     val deferred = synchronized(cacheLock) {
         if (!force) {
             val cached = cachedResult
@@ -138,6 +148,7 @@ suspend fun getLatestRelease(channel: UpdateChannel, force: Boolean = false): Re
  * this one. A nightly never steps down to a release, that can break the library.
  */
 suspend fun getPreviousRelease(channel: UpdateChannel, force: Boolean = false): Result<GithubRelease?> {
+    if (isOceansBuild) return Result.success(null)
     val installed = parseFullVersion(BuildConfig.VERSION_NAME).copy(buildNumber = 0)
     return getReleases(force).map { list ->
         when {
@@ -157,7 +168,11 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "mochy-android")
         }
-        val json = connection.inputStream.bufferedReader().use { it.readText() }
+        val json = try {
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
         val releases = JSONArray(json)
         val appArch = runCatching { BuildConfig.ARCHITECTURE }.getOrDefault("universal")
 
@@ -168,10 +183,13 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
 
                 val tag = release.optString("tag_name").orEmpty()
                 val title = release.optString("name").orEmpty().ifBlank { tag }
-                val fullVer = parseFullVersion("$title $tag")
+                val fullVer = if (isOceansBuild) {
+                    if (!OceansReleaseTag.matches(tag) || release.optBoolean("prerelease", false)) continue
+                    parseFullVersion(tag)
+                } else parseFullVersion("$title $tag")
 
-                if (fullVer.major == 0 && fullVer.minor == 0 && fullVer.patch == 0) continue
-                if (fullVer.copy(buildNumber = 0) < FirstReleaseWithThisId) continue
+                val firstVersion = if (isOceansBuild) FirstOceansUpdate else FirstReleaseWithThisId
+                if (fullVer.copy(buildNumber = 0) < firstVersion) continue
 
                 val displayVersion = if (fullVer.buildNumber > 0) "${fullVer.name} (${fullVer.buildNumber})" else fullVer.name
 
@@ -189,12 +207,32 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
                 var fallbackSize = 0L
 
                 if (assets != null) {
+                    val suffix = if (BuildConfig.APPLICATION_ID.endsWith(".debug")) "-debug.apk" else ".apk"
                     for (a in 0 until assets.length()) {
                         val asset = assets.getJSONObject(a)
                         val name = asset.optString("name").orEmpty()
                         if (!name.endsWith(".apk", ignoreCase = true)) continue
                         val url = asset.optString("browser_download_url").orEmpty()
                         val size = asset.optLong("size", 0L)
+
+                        if (isOceansBuild) {
+                            val prefix = "Oceans-v${fullVer.name}-"
+                            val expectedUrl = "https://github.com/$OceansUpdateRepo/releases/download/$tag/$name"
+                            if (url != expectedUrl || size !in 1..ApkVerifier.MaxApkBytes) continue
+                            when (name) {
+                                "${prefix}universal$suffix" -> {
+                                    universalUrl = url
+                                    universalName = name
+                                    universalSize = size
+                                }
+                                "$prefix$appArch$suffix" -> {
+                                    selectedUrl = url
+                                    selectedName = name
+                                    selectedSize = size
+                                }
+                            }
+                            continue
+                        }
 
                         if (appArch.isNotBlank() && appArch != "universal" && name.contains(appArch, ignoreCase = true)) {
                             selectedUrl = url
@@ -213,6 +251,7 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
                 }
 
                 val apkUrl = selectedUrl ?: universalUrl ?: fallbackUrl
+                if (isOceansBuild && apkUrl == null) continue
                 val apkName = selectedName ?: universalName ?: fallbackName
                 val apkSize = when {
                     selectedUrl != null -> selectedSize
@@ -252,8 +291,16 @@ suspend fun downloadApk(
     context: Context,
     release: GithubRelease,
     onProgress: (Float) -> Unit,
-): Result<File> = withContext(Dispatchers.IO) {
-    runCatching {
+): Result<File> = apkDownloadLock.withLock {
+    withContext(Dispatchers.IO) { downloadVerifiedApk(context, release, onProgress) }
+}
+
+private suspend fun downloadVerifiedApk(
+    context: Context,
+    release: GithubRelease,
+    onProgress: (Float) -> Unit,
+): Result<File> {
+    return runCatching {
         val url = release.apkUrl ?: error("This release has no APK attached")
         val target = apkFileFor(context, release)
 
@@ -263,48 +310,45 @@ suspend fun downloadApk(
         }
         if (target.exists()) target.delete()
 
-        val temp = File(target.parentFile, "${target.name}.part")
+        val temp = File(target.parentFile, ".${target.name}.part.apk")
         if (temp.exists()) temp.delete()
 
-        val connection = ApkVerifier.openVerifiedConnection(url, allowNightlyLink = false)
         try {
-            val declaredTotal = release.apkSizeBytes.takeIf { it > 0 }
-                ?: connection.contentLengthLong.takeIf { it > 0 }
-                ?: -1L
-            if (declaredTotal > ApkVerifier.MaxApkBytes) {
-                error("Update APK exceeds maximum allowed size")
-            }
-
-            connection.inputStream.use { input ->
-                temp.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var written = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        written += read
-                        if (written > ApkVerifier.MaxApkBytes) {
-                            error("Update APK exceeded maximum allowed size")
+            val connection = ApkVerifier.openVerifiedConnection(url, allowNightlyLink = false)
+            try {
+                val total = release.apkSizeBytes.takeIf { it > 0 }
+                    ?: connection.contentLengthLong.takeIf { it > 0 } ?: -1L
+                check(total <= ApkVerifier.MaxApkBytes) { "Update APK exceeds maximum allowed size" }
+                var written = 0L
+                connection.inputStream.use { input ->
+                    temp.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            written += read
+                            check(written <= ApkVerifier.MaxApkBytes) { "Update APK exceeded maximum allowed size" }
+                            output.write(buffer, 0, read)
+                            if (total > 0) onProgress((written.toFloat() / total).coerceIn(0f, 0.99f))
                         }
-                        output.write(buffer, 0, read)
-                        if (declaredTotal > 0) onProgress((written.toFloat() / declaredTotal).coerceIn(0f, 1f))
                     }
                 }
+                check(total < 0 || written == total) { "The downloaded APK does not match the announced size" }
+            } finally {
+                connection.disconnect()
             }
-        } finally {
-            connection.disconnect()
-        }
 
-        if (!temp.renameTo(target)) {
-            temp.copyTo(target, overwrite = true)
+            check(ApkVerifier.verifyUpdateApk(context, temp)) { "Update APK verification failed" }
+            check(temp.renameTo(target)) { "Could not store the verified APK" }
+        } finally {
             temp.delete()
-        }
-        if (!ApkVerifier.verifyUpdateApk(context, target)) {
-            target.delete()
-            error("Update APK signature verification failed")
         }
         onProgress(1f)
         target
+    }.also {
+        val error = it.exceptionOrNull()
+        if (error is CancellationException) throw error
     }
 }
 

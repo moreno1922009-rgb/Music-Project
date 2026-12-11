@@ -45,6 +45,7 @@ import com.mochyy.mochymusic.playback.MoveStep
 import com.mochyy.mochymusic.playback.StoredKind
 import com.mochyy.mochymusic.ui.component.LocalMenuState
 import com.mochyy.mochymusic.ui.component.SubSettingsScaffold
+import com.mochyy.mochymusic.ui.oceans.OceanCyan
 import com.mochyy.mochymusic.ui.screens.library.showConfirm
 import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.viewmodels.DriveUsage
@@ -94,7 +95,7 @@ fun StorageScreen(navController: NavController, viewModel: StorageViewModel = hi
         ClearButtons(viewModel, downloadCount = downloads?.size ?: 0, usage = usage)
 
         Spacer(Modifier.height(26.dp))
-        SectionText(stringResource(R.string.storage_or))
+        SectionText(stringResource(R.string.storage_locations_title))
         Spacer(Modifier.height(14.dp))
         PlaceButtons(viewModel, downloadCount = downloads?.size ?: 0)
 
@@ -137,14 +138,14 @@ private fun OverallCard(drive: DriveUsage?) {
         Spacer(Modifier.height(14.dp))
         UsageBar(
             parts = listOf(
-                BarPart(MochyGreen, drive?.mochy ?: 0),
+                BarPart(OceanCyan, drive?.mochy ?: 0),
                 BarPart(OthersGrey, drive?.othersUsed ?: 0),
             ),
             total = drive?.total ?: 0,
         )
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            LegendSwatch(MochyGreen)
+            LegendSwatch(OceanCyan)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.storage_legend_mochy), style = storageText(16f, FontWeight.SemiBold))
             Spacer(Modifier.width(16.dp))
@@ -166,7 +167,7 @@ private fun BreakdownCard(usage: StorageUsage?) {
         UsageBar(
             parts = listOf(
                 BarPart(CacheOrange, usage?.cache ?: 0),
-                BarPart(MochyGreen, usage?.downloads ?: 0),
+                BarPart(OceanCyan, usage?.downloads ?: 0),
                 BarPart(DatabaseRed, usage?.database ?: 0),
                 BarPart(CoversYellow, usage?.localCovers ?: 0),
                 BarPart(AppDataBlue, usage?.appData ?: 0),
@@ -176,7 +177,7 @@ private fun BreakdownCard(usage: StorageUsage?) {
         Spacer(Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LegendRow(CacheOrange, stringResource(R.string.storage_legend_cache), usage?.let { formatSize(it.cache) })
-            LegendRow(MochyGreen, stringResource(R.string.storage_legend_downloads), usage?.let { formatSize(it.downloads) })
+            LegendRow(OceanCyan, stringResource(R.string.storage_legend_downloads), usage?.let { formatSize(it.downloads) })
             LegendRow(DatabaseRed, stringResource(R.string.storage_legend_database), usage?.let { formatSize(it.database) })
             LegendRow(CoversYellow, stringResource(R.string.storage_legend_local_covers), usage?.let { formatSize(it.localCovers) })
             LegendRow(AppDataBlue, stringResource(R.string.storage_legend_app_data), usage?.let { formatSize(it.appData) })

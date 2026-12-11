@@ -11,6 +11,8 @@ import com.mochyy.mochymusic.ui.oceans.OceansTasteSync
 import java.io.File
 import java.io.FileNotFoundException
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) {
     enum class Page { SignIn, Register, Confirm, Recover, AwaitRecovery, Reset }
@@ -38,15 +40,9 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         private set
 
     fun syncLibrary(database: com.mochyy.mochymusic.db.MusicDatabase) = perform {
-        val current = session ?: return@perform
         librarySyncStatus = "Sincronizando biblioteca…"
         try {
-            val active = if (current.expiresAt <= System.currentTimeMillis() + 30_000) {
-                OceansSupabase.refresh(current.refresh).also {
-                    storeEncrypted(file, it.refresh, domain)
-                    session = it
-                }
-            } else current
+            val active = activeSession() ?: return@perform
             librarySyncStatus = when (OceansLibrarySync.sync(getApplication<Application>(), database, active)) {
                 OceansLibrarySync.Result.Saved -> "Biblioteca sincronizada"
                 OceansLibrarySync.Result.DifferentAccount ->
@@ -65,13 +61,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         private set
 
     fun syncTaste() = perform {
-        val current = session ?: return@perform
-        val active = if (current.expiresAt <= System.currentTimeMillis() + 30_000) {
-            OceansSupabase.refresh(current.refresh).also {
-                storeEncrypted(file, it.refresh, domain)
-                session = it
-            }
-        } else current
+        val active = activeSession() ?: return@perform
         synchronizeTaste(active)
     }
 
@@ -91,6 +81,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     private val domain = "oceans_account:${OceansSupabase.project}"
     private val verifierFile = AtomicFile(File(app.noBackupFilesDir, "oceans-auth-verifier"))
     private val googleVerifierFile = AtomicFile(File(app.noBackupFilesDir, "oceans-google-verifier"))
+    private val sessionLock = Mutex()
     private var session: OceansSupabase.Session? = null
     private var recovery: OceansSupabase.Session? = null
 
@@ -155,7 +146,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
             notice = "No se pudo completar el acceso con Google. Inténtalo de nuevo."
             return@perform
         }
-        val active = OceansSupabase.exchangeRecovery(code, verifier)
+        val active = OceansSupabase.exchangePkce(code, verifier)
         withContext(Dispatchers.IO) { googleVerifierFile.delete() }
         openSession(active)
     }
@@ -171,7 +162,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
             notice = "Pide un enlace nuevo desde Oceans y ábrelo en este dispositivo."
             return@perform
         }
-        recovery = OceansSupabase.exchangeRecovery(code, verifier)
+        recovery = OceansSupabase.exchangePkce(code, verifier)
         withContext(Dispatchers.IO) { verifierFile.delete() }
         page = Page.Reset
     }
@@ -199,16 +190,31 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     }
 
     fun reloadPass() = perform {
-        val current = session ?: return@perform
-        if (current.expiresAt <= System.currentTimeMillis() + 30_000) {
-            openSession(OceansSupabase.refresh(current.refresh))
-        } else number = OceansSupabase.pass(current.access)
+        val current = activeSession() ?: return@perform
+        number = OceansSupabase.pass(current.access)
     }
 
+    internal suspend fun playbackAccess(accountId: String): String? =
+        activeSession(accountId)?.access
+
+    private suspend fun activeSession(accountId: String? = null): OceansSupabase.Session? =
+        sessionLock.withLock {
+            val current = session ?: return@withLock null
+            if (accountId != null && current.userId != accountId) return@withLock null
+            if (current.expiresAt > System.currentTimeMillis() + 30_000) return@withLock current
+            OceansSupabase.refresh(current.refresh).also {
+                storeEncrypted(file, it.refresh, domain)
+                session = it
+            }
+        }
+
     fun signOut() = perform {
-        val previous = session
-        withContext(Dispatchers.IO) { file.delete() }
-        session = null
+        val previous = sessionLock.withLock {
+            val current = session
+            withContext(Dispatchers.IO) { file.delete() }
+            session = null
+            current
+        }
         signedIn = false
         userId = null
         displayName = null
@@ -238,8 +244,8 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         signedIn = true
         restoreFailed = false
         page = Page.SignIn
-        synchronizeTaste(active)
         number = OceansSupabase.pass(active.access)
+        synchronizeTaste(active)
     }
 
     private suspend fun readEncrypted(file: AtomicFile, domain: String): String? = withContext(Dispatchers.IO) {

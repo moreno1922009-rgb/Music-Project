@@ -41,6 +41,7 @@ import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.ui.player.LyricsScreen
 import com.mochyy.mochymusic.ui.screens.Screens
 import com.mochyy.mochymusic.ui.utils.isLandscapeLayout
+import com.mochyy.mochymusic.utils.rememberEnumPreference
 
 @Composable
 internal fun isOceansTablet(): Boolean =
@@ -103,6 +104,7 @@ private fun OceansRailLink(label: String, icon: Int, selected: Boolean, onClick:
 @Composable
 internal fun OceansLyrics(bottomInset: Dp, onExpand: () -> Unit) {
     val player = LocalPlayerConnection.current
+    val (lyricsStyle) = rememberEnumPreference(OceansLyricStyleKey, OceansLyricStyle.Classic)
     BoxWithConstraints(
         modifier = Modifier.width(272.dp).fillMaxHeight()
             .background(Brush.verticalGradient(listOf(
@@ -128,6 +130,7 @@ internal fun OceansLyrics(bottomInset: Dp, onExpand: () -> Unit) {
                         screenHeight = height,
                         contentBottomInset = 0.dp,
                         showHeader = false,
+                        oceanStyle = lyricsStyle,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
                 }

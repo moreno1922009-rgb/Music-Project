@@ -295,7 +295,6 @@ class MainActivity : ComponentActivity() {
 
     // keeps the app's animation speed following android's own animation scale while we're open
     private var systemScaleObserver: android.database.ContentObserver? = null
-    private var introPlays = false
     private var rootGlassState: GlassState? = null
 
     private val serviceConnection = object : ServiceConnection {
@@ -418,7 +417,8 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen().handOffToLaunchIntro { introPlays }
+        introRequested = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
+        installSplashScreen().handOffToLaunchIntro { introRequested }
         super.onCreate(savedInstanceState)
         // a tv that opens the phone app from an old shortcut gets the big-screen one instead
         if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && isTelevision()) {
@@ -426,7 +426,6 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
-        introRequested = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
         if (introRequested) LaunchGate.begin() else LaunchGate.skip()
         // kept in step with the icon in use, in case it was switched some way other than customisation
         com.mochyy.mochymusic.utils.AppIcons.syncSplash(this)
@@ -670,14 +669,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // the intro flies the splash mark into Home's logo, so it plays only when Home is first
+                // Oceans draws its own intro above the navigation content.
                 val launchIntro = remember {
-                    val plays = false
-                    introPlays = plays
-                    if (introRequested && !plays) LaunchGate.skip()
-                    // an anime icon's splash shows the icon itself, so the intro bounces out of it; every other launch starts from the bare mark
                     val icon = com.mochyy.mochymusic.utils.AppIcons.launchedFrom(intent)?.takeIf(com.mochyy.mochymusic.utils.AppIcons::splashShows)
-                    LaunchIntroState(plays, icon)
+                    LaunchIntroState(false, icon)
                 }
 
                 val topLevelScreens = remember {
@@ -714,6 +709,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val account: com.mochyy.mochymusic.account.OceansAccountViewModel =
                     androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = this@MainActivity)
+                val oceansHandoff = com.mochyy.mochymusic.ui.oceans.rememberOceansHandoff(account, playerConnection)
                 val tastePrefs by this@MainActivity.applicationContext.dataStore.data.collectAsState(initial = null)
                 val tasteReady = tastePrefs?.let {
                     com.mochyy.mochymusic.ui.oceans.readOceansTaste(it, account.userId).complete
@@ -910,6 +906,7 @@ class MainActivity : ComponentActivity() {
 
                 CompositionLocalProvider(
                     com.mochyy.mochymusic.ui.oceans.LocalOceansPalette provides oceansPalette,
+                    com.mochyy.mochymusic.ui.oceans.LocalOceansHandoff provides oceansHandoff,
                     LocalDatabase provides database,
                     LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
                     com.mochyy.mochymusic.ui.component.LocalPlayerBottomSheetState provides playerBottomSheetState,
@@ -1454,14 +1451,14 @@ class MainActivity : ComponentActivity() {
         val uri = intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri() ?: return
         intent.data = null
         intent.removeExtra(Intent.EXTRA_TEXT)
-        if (uri.scheme == BuildConfig.APPLICATION_ID && uri.host == "auth" && uri.path == "/recovery") {
+        if (uri.scheme == BuildConfig.APPLICATION_ID && uri.encodedAuthority == "auth" && uri.encodedPath == "/recovery") {
             if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
                 oceansRecoveryCode = uri.getQueryParameter("code")?.takeIf { it.length in 1..512 } ?: ""
                 navController.navigate(com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) { launchSingleTop = true }
             }
             return
         }
-        if (uri.scheme == BuildConfig.APPLICATION_ID && uri.host == "auth" && uri.path == "/callback") {
+        if (uri.scheme == BuildConfig.APPLICATION_ID && uri.encodedAuthority == "auth" && uri.encodedPath == "/callback") {
             if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
                 oceansGoogleCode = uri.getQueryParameter("code")?.takeIf { it.length in 1..512 } ?: ""
                 val current = navController.currentDestination?.route

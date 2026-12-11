@@ -6,6 +6,30 @@ Aplica `migrations/202612080001_oceans_pass.sql` una vez en el proyecto de desar
 
 Configura `OCEANS_SUPABASE_URL` y `OCEANS_SUPABASE_PUBLISHABLE_KEY` como variables de entorno o propiedades de Gradle. Usa la URL HTTPS de tu proyecto y la clave `sb_publishable_…`. Mantén los tokens de administración, la contraseña de la base, las claves privadas y los datos de usuarios fuera del repositorio y del APK. Sin estas dos variables, la compilación abre como invitado y no muestra la opción de cuenta.
 
+## Google y retorno a Android
+
+Activa Google en **Authentication → Sign In / Providers → Google**. En el cliente OAuth web de Google Cloud, registra como **URI de redirección autorizada** la que muestra el proveedor en Supabase. Para el proyecto configurado en CI es `https://iluonqvhshjbzqjundlu.supabase.co/auth/v1/callback`.
+
+En **Authentication → URL Configuration → Redirect URLs**, añade las URLs exactas de las variantes que uses:
+
+| Variante | Retorno de Google |
+| --- | --- |
+| Oceans Prueba | `app.oceans.music.next.fast://auth/callback` |
+| APK con el paquete de la beta | `app.oceans.music.next.debug://auth/callback` |
+| Release sin sufijo | `app.oceans.music.next://auth/callback` |
+
+Establece **Site URL** en la URL HTTPS real del proyecto web. Si falta el retorno exacto en **Redirect URLs**, Supabase puede sustituirlo por **Site URL**, incluido `http://localhost:3000` si todavía es el valor de desarrollo. Android envía el retorno correspondiente a su package ID y canjea el código con PKCE en el mismo dispositivo.
+
+## Biblioteca de cuenta
+
+Aplica también `migrations/202612090001_oceans_music_tastes.sql` y `migrations/202612110001_oceans_library_snapshots.sql` en desarrollo. Este cliente conserva la última instantánea confirmada para comparar las ediciones hechas sin red y reintenta al recibir una revisión en conflicto. La primera sincronización combina las colecciones. Cada cuenta puede acceder solo a su instantánea mediante los RPC autenticados. La biblioteca local queda vinculada a la primera cuenta que la sincronice.
+
+Las portadas HTTPS pueden viajar con la biblioteca. Conserva el ZIP y comprueba las portadas locales y las descargas en Android por separado. Si una playlist borrada en remoto contiene archivos o una portada de este dispositivo, Oceans conserva la copia local.
+
+## Traspaso entre equipos
+
+Aplica `migrations/202612110002_oceans_playback_handoff.sql` en el mismo proyecto. Con Oceans en primer plano y la misma cuenta abierta en ambos Android, elige el destino en **Dispositivos → Equipos de tu Cuenta Oceans**. El origen espera que el destino confirme la reproducción de la canción en la posición solicitada antes de pausar. Los archivos locales y la demo siguen en el dispositivo de origen.
+
 ```sh
 ./gradlew :app:assembleArm64FossDebug
 ```

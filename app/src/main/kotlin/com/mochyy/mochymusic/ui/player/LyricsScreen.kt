@@ -354,10 +354,9 @@ fun LyricsScreen(
     )
     val motionStyle = when (oceanStyle) {
         com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Classic -> defaultMotionStyle
-        com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Karaoke,
-        com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Cinema -> com.mochyy.mochymusic.constants.LyricsMotionStyle.PLAIN
-        com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Wave -> com.mochyy.mochymusic.constants.LyricsMotionStyle.MOTION
+        else -> com.mochyy.mochymusic.constants.LyricsMotionStyle.PLAIN
     }
+    val oceansLyricsMotion = com.mochyy.mochymusic.ui.oceans.oceansNavigationMillis() > 0
     val cascade = motionStyle.risesWords
 
     // Opens already on the playing line. Starting at the top and scrolling down to it fought the
@@ -780,10 +779,17 @@ fun LyricsScreen(
                                 val shown = rememberShownLyric(entry)
                                 val rowIndex = rowOfLine[index]
                                 val cinema = oceanStyle == com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Cinema && !unsynced
+                                val wave = oceanStyle == com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Wave && !unsynced
                                 val lineAlignment = if (cinema) LyricsAlignment.CENTER else alignmentFor(entry, useAgentAlignment, mirrored)
                                 val cinemaOpacity by androidx.compose.animation.core.animateFloatAsState(
-                                    if (!cinema || index == currentIndex) 1f else 0.15f,
+                                    if (!cinema || index == currentIndex) 1f else 0.12f,
+                                    animationSpec = androidx.compose.animation.core.tween(if (oceansLyricsMotion) 450 else 0),
                                     label = "oceans-cinema-line",
+                                )
+                                val waveOffset by androidx.compose.animation.core.animateFloatAsState(
+                                    if (wave && oceansLyricsMotion && state == LyricsLineState.UPCOMING) 22f else 0f,
+                                    animationSpec = androidx.compose.animation.core.tween(410),
+                                    label = "oceans-wave-line",
                                 )
                                 // any alignment grows from the card: a centred or right-aligned line measures where its words start
                                 val growsFromCard by remember(index, lines, morph) {
@@ -815,7 +821,7 @@ fun LyricsScreen(
                                         )
                                         .graphicsLayer {
                                             alpha = cinemaOpacity
-                                            translationY = stagger.lagOf(rowIndex)
+                                            translationY = stagger.lagOf(rowIndex) + waveOffset.dp.toPx()
                                             val e = enterProgressProvider()
                                             val flew = growsFromCard && applyCardFlight(
                                                 e = e,
@@ -839,7 +845,7 @@ fun LyricsScreen(
                                         .onPlaced { lineCoords[index] = it },
                                     entry = shown.entry,
                                     state = state,
-                                    blurStage = blurStage,
+                                    blurStage = if (cinema || wave) 0 else blurStage,
                                     suppressEffectsProvider = suppressEffectsProvider,
                                     positionProvider = positionProvider,
                                     accentColor = accent,
@@ -862,6 +868,7 @@ fun LyricsScreen(
                                     alignment = lineAlignment,
                                     waveEnabled = lyricsWaveAnimation,
                                     motionStyle = motionStyle,
+                                    oceanStyle = oceanStyle,
                                     highBloom = lyricsHighBloom,
                                     blend = blend,
                                     onClick = {
