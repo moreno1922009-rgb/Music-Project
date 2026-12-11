@@ -15,7 +15,7 @@ jobs:
   builds:
     name: Build Oceans CI for ${{ matrix.abi }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
@@ -56,10 +56,22 @@ jobs:
           set -euo pipefail
           cat > "$RUNNER_TEMP/oceans-repositories.init.gradle" <<'GRADLE'
           beforeSettings { settings ->
+              settings.pluginManagement.resolutionStrategy.eachPlugin {
+                  if (requested.id.id == "com.google.dagger.hilt.android" && requested.version) {
+                      useModule("com.google.dagger:hilt-android-gradle-plugin:" + requested.version)
+                  }
+              }
               settings.pluginManagement.repositories {
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
                   mavenCentral()
                   google()
                   gradlePluginPortal()
+              }
+          }
+          beforeProject { project ->
+              project.buildscript.repositories {
+                  google()
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
               }
           }
           GRADLE
@@ -101,6 +113,22 @@ jobs:
         run: |
           ./gradlew :app:testArm64FossDebugUnitTest --tests com.mochyy.mochymusic.account.OceansLibrarySnapshotTest -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary
 
+      - name: Check out the beta source for migration
+        if: matrix.abi == 'universal'
+        uses: actions/checkout@v5
+        with:
+          ref: 5f45cff08408c9b54a458dba22d98988de0f3af6
+          path: beta-source
+          persist-credentials: false
+      - name: Build beta with only the test harness added
+        if: matrix.abi == 'universal'
+        run: |
+          set -euo pipefail
+          cp --parents app/src/debug/kotlin/com/mochyy/mochymusic/TransferAccess.kt app/src/androidTest/kotlin/com/mochyy/mochymusic/OceansMigrationTest.kt beta-source
+          cd beta-source
+          bash gradlew :app:assembleUniversalFossDebug :app:assembleUniversalFossDebugAndroidTest -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary > "$RUNNER_TEMP/beta.log" 2>&1 || { tail -n 70 "$RUNNER_TEMP/beta.log"; exit 1; }
+          bash gradlew --stop
+
       - name: Android backup and restore across restarts
         if: matrix.abi == 'universal'
         shell: bash
@@ -113,8 +141,8 @@ jobs:
           trap 'tail -n 30 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
           timeout 360 adb wait-for-device
           timeout 360 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
-          adb install -t "$(find app/build/outputs/apk -name '*-foss-debug.apk' -print -quit)"
-          adb install -t "$(find app/build/outputs/apk -iname '*-androidtest.apk' -print -quit)"
+          adb install -t "$(find beta-source/app/build/outputs/apk -name '*-foss-debug.apk' -print -quit)"
+          adb install -t "$(find beta-source/app/build/outputs/apk -iname '*-androidtest.apk' -print -quit)"
           pkg=app.oceans.music.next.debug
           phase() {
             timeout 150 adb shell am instrument -w -e disposable yes -e class "com.mochyy.mochymusic.OceansMigrationTest#$1" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/test.log"
@@ -124,6 +152,11 @@ jobs:
           phase exportLibrary
           adb exec-out run-as "$pkg" cat cache/oceans-test.zip > "$RUNNER_TEMP/test.zip"
           unzip -t "$RUNNER_TEMP/test.zip"
+          # Same CI key for both builds proves schema compatibility only.
+          adb install -r -t "$(find app/build/outputs/apk -name '*-foss-debug.apk' -print -quit)"
+          adb install -r -t "$(find app/build/outputs/apk -iname '*-androidtest.apk' -print -quit)"
+          adb shell cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "$pkg://auth/callback" | grep -F "$pkg/"
+          phase verifyLibrary
           adb shell pm clear "$pkg"
           adb shell run-as "$pkg" mkdir -p cache
           adb shell -T "run-as $pkg sh -c 'cat > cache/oceans-test.zip'" < "$RUNNER_TEMP/test.zip"

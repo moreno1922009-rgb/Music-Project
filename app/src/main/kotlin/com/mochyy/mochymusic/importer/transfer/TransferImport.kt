@@ -54,7 +54,7 @@ class TransferImporter @Inject constructor(
         val externalDownloadsRoot = chooseDownloadsRoot(needed)
         val downloadsStage = externalDownloadsRoot?.let { File(it, TransferRestore.DownloadsStagingName) }
         if (externalDownloadsRoot == null && context.dataDir.usableSpace < needed) {
-            throw TransferException("Not enough free space. Mochy needs about ${needed / 1_000_000} MB free to import this.")
+            throw TransferException("Not enough free space. Oceans needs about ${needed / 1_000_000} MB free to import this.")
         }
         if (externalDownloadsRoot != null && context.dataDir.usableSpace < SpareBytes) {
             throw TransferException("Not enough free space on this phone for your library database.")
@@ -76,7 +76,7 @@ class TransferImporter @Inject constructor(
         }
 
         val moveToHere = pathMover(manifest)
-        val missingLocal = convertLibrary(library, File(staging, TransferArchive.LocalSongsEntry), moveToHere)
+        val missingLocal = convertLibrary(library, File(staging, TransferArchive.LocalSongsEntry), moveToHere, manifest)
         rewriteSettings(File(staging, TransferArchive.SettingsEntry), moveToHere)
         File(staging, TransferArchive.PrefsPrefix).listFiles().orEmpty().forEach { prefs ->
             if (prefs.name.removeSuffix(".json") in TransferArchive.PrefsToCarry) rewriteSettings(prefs, moveToHere) else prefs.delete()
@@ -119,11 +119,11 @@ class TransferImporter @Inject constructor(
         }
         val manifest = TransferManifest.fromJson(json) ?: throw NotAnExport()
         if (manifest.formatVersion > TransferArchive.FormatVersion || manifest.databaseVersion > MusicDatabaseVersion) {
-            throw TransferException("This export comes from a newer Mochy. Update Mochy first, then import it again.")
+            throw TransferException("This export comes from a newer Oceans. Update Oceans first, then import it again.")
         }
         // without a path room would fall back to an empty library, so refuse before touching anything
         if (!hasMigrationPath(manifest.databaseVersion, MusicDatabaseVersion)) {
-            throw TransferException("This export is too old for Mochy to read. Update your old app, export again and import that.")
+            throw TransferException("This export is too old for Oceans to read. Update your old app, export again and import that.")
         }
         return manifest
     }
@@ -218,9 +218,21 @@ class TransferImporter @Inject constructor(
     }
 
     // fixes paths, relinks local songs to the files on this phone and leaves one plain file; returns how many local songs weren't found
-    private fun convertLibrary(library: File, localSongs: File, mover: PathMover): Int {
+    private fun convertLibrary(library: File, localSongs: File, mover: PathMover, manifest: TransferManifest): Int {
         var missing = 0
         SQLiteDatabase.openDatabase(library.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            // Never activate a partial or mismatched beta backup, even if SQLite can read it.
+            if (db.version != manifest.databaseVersion) {
+                throw TransferException("La versión de la biblioteca no coincide con el respaldo.")
+            }
+            if (db.version == 47) {
+                fun count(sql: String) = android.database.DatabaseUtils.longForQuery(db, sql, null)
+                if (count("SELECT COUNT(*) FROM song WHERE inLibrary IS NOT NULL OR liked = 1") != manifest.songs.toLong() ||
+                    count("SELECT COUNT(*) FROM playlist") != manifest.playlists.toLong()
+                ) {
+                    throw TransferException("Faltan datos en el respaldo. Vuelve a exportar desde Oceans.")
+                }
+            }
             db.beginTransaction()
             try {
                 if (mover.from.isNotEmpty()) rewritePaths(db, mover)
@@ -327,7 +339,7 @@ class TransferImporter @Inject constructor(
     private fun Result<TransferManifest>.friendly(): Result<TransferManifest> = recoverCatching { error ->
         throw when (error) {
             is TransferException -> error
-            is NotAnExport -> TransferException("That isn't a Mochy export. Pick the .zip you exported from your old app.")
+            is NotAnExport -> TransferException("That isn't an Oceans export. Pick the .zip you exported from your old app.")
             else -> TransferException("Couldn't import that file. Make sure there's free space and try again.", error)
         }
     }
