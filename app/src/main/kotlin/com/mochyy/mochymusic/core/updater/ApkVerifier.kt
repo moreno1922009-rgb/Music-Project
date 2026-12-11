@@ -63,13 +63,13 @@ object ApkVerifier {
         return file
     }
 
-    /** True only for HTTPS URLs pointing at Mochy's official GitHub release hosts. */
+    /** True only for HTTPS URLs pointing at Oceans' official GitHub release hosts. */
     fun isAllowedUpdateUrl(url: String, allowNightlyLink: Boolean = false): Boolean {
         val parsed = url.trim().toHttpUrlOrNull() ?: return false
         if (!parsed.isHttps) return false
         if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return false
         val host = parsed.host.lowercase().trimEnd('.')
-        val repoPrefix = "/$GithubOwner/$GithubRepo/".lowercase()
+        val repoPrefix = "/$OceansUpdateRepo/".lowercase()
         if (host == "github.com") {
             return parsed.encodedPath.lowercase().startsWith("${repoPrefix}releases/")
         }

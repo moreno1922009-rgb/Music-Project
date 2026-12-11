@@ -88,10 +88,14 @@ class YouTubeQueue(
                     }
                     // the song you started from still plays even if you hid it, only what youtube adds around it goes
                     val hidden = NotRecommended.songs
+                    val seed = items.getOrNull(index) ?: preloadItem?.toMediaItem()
+                    val eligible = items.withIndex().filter { (i, item) ->
+                        i == index || (item.mediaId !in hidden && item.allowedInOceansRadio(seed))
+                    }
                     return@withContext Queue.Status(
                         title = nextResult.title,
-                        items = items.filterIndexed { i, item -> i == index || item.mediaId !in hidden },
-                        mediaItemIndex = index - items.take(index).count { it.mediaId in hidden },
+                        items = eligible.map { it.value },
+                        mediaItemIndex = eligible.count { it.index < index },
                     )
                 } catch (e: Exception) {
                     lastException = e
@@ -115,7 +119,7 @@ class YouTubeQueue(
                     val combined = buildList {
                         if (seed != null) add(seed)
                         extra.forEach { candidate ->
-                            if (candidate.mediaId != seedId && candidate.mediaId !in hidden) add(candidate)
+                            if (candidate.mediaId != seedId && candidate.mediaId !in hidden && candidate.allowedInOceansRadio(seed)) add(candidate)
                         }
                     }.distinctBy { it.mediaId }
                     if (combined.isNotEmpty()) {
@@ -164,7 +168,7 @@ class YouTubeQueue(
                     continuation = nextResult.continuation
                     failedPageLoads = 0
                     val items = nextResult.items.map { it.toMediaItem() }
-                    return@withContext if (isMix()) items.filter { it.mediaId !in NotRecommended } else items
+                    return@withContext if (isMix()) items.filter { it.mediaId !in NotRecommended && it.allowedInOceansRadio(preloadItem?.toMediaItem()) } else items
                 } catch (e: Exception) {
                     lastException = e
                     if (attempt < MAX_RETRIES) delay(RETRY_DELAY_MS * (attempt + 1))

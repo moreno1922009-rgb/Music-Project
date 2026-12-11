@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.edit
 import com.mochyy.mochymusic.utils.dataStore
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
@@ -59,11 +62,28 @@ internal fun OceansAccount(
             },
         )
     }
+    val entryWave = remember { Animatable(1f) }
+    val entryMotion = oceansNavigationMillis() > 0
+    var entering by remember { mutableStateOf(false) }
     fun enter() {
-        if (firstLaunch) scope.launch {
-            prefs.edit { it[OceansWelcomeSeenKey] = true }
+        if (!firstLaunch) {
             nav.navigateUp()
-        } else nav.navigateUp()
+            return
+        }
+        if (entering) return
+        entering = true
+        scope.launch {
+            try {
+                if (entryMotion) {
+                    entryWave.snapTo(0f)
+                    entryWave.animateTo(1f, tween(720))
+                }
+                prefs.edit { it[OceansWelcomeSeenKey] = true }
+                nav.navigateUp()
+            } finally {
+                entering = false
+            }
+        }
     }
     androidx.activity.compose.BackHandler(enabled = firstLaunch) {}
     LaunchedEffect(recoveryCode, vm.busy) {
@@ -126,7 +146,7 @@ internal fun OceansAccount(
                     OceanRow("Pase Oceans", "Esperando el número asignado por el servidor.")
                     TextButton(onClick = vm::reloadPass, enabled = !vm.busy) { Text("Reintentar") }
                 }
-                if (firstLaunch) Button(onClick = { enter() }) { Text("Entrar a Oceans") }
+                if (firstLaunch) Button(onClick = { enter() }, enabled = !entering) { Text("Entrar a Oceans") }
                 else TextButton(onClick = vm::signOut, enabled = !vm.busy) { Text("Cerrar sesión") }
             }
         } else if (vm.restoreFailed) {
@@ -232,4 +252,8 @@ internal fun OceansAccount(
         if (vm.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         vm.notice?.let { message -> item { Text(message, style = MaterialTheme.typography.bodyMedium) } }
     }
+    if (entering && entryMotion) {
+        OceansWaterRings({ entryWave.value }, Offset(.52f, .79f), Modifier.fillMaxSize())
+    }
+
 }

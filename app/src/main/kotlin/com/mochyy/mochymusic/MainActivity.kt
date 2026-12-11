@@ -1268,6 +1268,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    com.mochyy.mochymusic.ui.oceans.OceansConnectionWave()
+
                     OceansLaunchOverlay(
                         enabled = introRequested && !isTelevision(),
                         essentialsReady = playerConnection != null && themeSettled,

@@ -236,6 +236,7 @@ import com.mochyy.mochymusic.playback.queues.YouTubeQueue
 import com.mochyy.mochymusic.playback.queues.filterExplicit
 import com.mochyy.mochymusic.playback.queues.filterVideoSongs
 import com.mochyy.mochymusic.utils.NotRecommended
+import com.mochyy.mochymusic.playback.queues.allowedInOceansRadio
 import com.mochyy.mochymusic.utils.CoilBitmapLoader
 import com.mochyy.mochymusic.utils.NetworkConnectivityObserver
 import com.mochyy.mochymusic.scrobble.ScrobbleTimer
@@ -2668,7 +2669,10 @@ class MusicService :
         for (i in 0 until player.mediaItemCount) queued += player.getMediaItemAt(i).mediaId
         // the songs you said not to recommend again never get lined up
         val hidden = NotRecommended.songs
-        fun List<MediaItem>.fresh() = filter { it.mediaId !in queued && it.mediaId !in hidden }
+        val reference = player.currentMediaItem
+        fun List<MediaItem>.fresh() = filter {
+            it.mediaId !in queued && it.mediaId !in hidden && it.allowedInOceansRadio(reference)
+        }
 
         // an album's own radio goes first, it follows the whole album better than a radio of its last song
         (infiniteSource ?: currentQueue.takeIf { it.continuesAsRadio })?.takeIf { it.hasNextPage() }?.let { source ->
@@ -2780,8 +2784,8 @@ class MusicService :
             showBanner(getString(R.string.radio_failed))
             return
         }
-        val currentArtistId = withContext(Dispatchers.Main) {
-            player.currentMetadata?.artists?.firstNotNullOfOrNull { it.id }
+        val (currentArtistId, reference) = withContext(Dispatchers.Main) {
+            player.currentMetadata?.artists?.firstNotNullOfOrNull { it.id } to player.currentMediaItem
         }
         // the song's own station, the same one youtube music's "start radio" plays, not whatever "up next" happened to be
         val radioQueue = YouTubeQueue(WatchEndpoint(videoId = currentMediaId, playlistId = "RDAMVM$currentMediaId"))
@@ -2789,7 +2793,7 @@ class MusicService :
         val hideVideoSongs = dataStore.get(HideVideoSongsKey, false)
         var moreFrom: Queue = radioQueue
         fun List<MediaItem>.cleanRadio(): List<MediaItem> {
-            val noSelf = filter { it.mediaId != currentMediaId && it.mediaId !in NotRecommended }
+            val noSelf = filter { it.mediaId != currentMediaId && it.mediaId !in NotRecommended && it.allowedInOceansRadio(reference) }
             val noExplicit = noSelf.filterExplicit(hideExplicit)
             val noVideo = noExplicit.filterVideoSongs(hideVideoSongs)
             return noVideo.ifEmpty { noExplicit }.distinctBy { it.mediaId }

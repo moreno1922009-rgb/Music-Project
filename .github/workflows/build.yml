@@ -61,7 +61,13 @@ jobs:
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
         run: |
-          ./gradlew assembleUniversalFossDebug --no-configuration-cache --console=plain --warning-mode summary
+          if ./gradlew assembleUniversalFossDebug --no-configuration-cache --console=plain --warning-mode summary > "$RUNNER_TEMP/oceans-gradle.log" 2>&1; then
+            tail -n 35 "$RUNNER_TEMP/oceans-gradle.log"
+          else
+            rg -m 40 '^e: |^FAILURE:|^\* What went wrong:|^> |Caused by:|No space left|OutOfMemory' "$RUNNER_TEMP/oceans-gradle.log" || true
+            tail -n 90 "$RUNNER_TEMP/oceans-gradle.log"
+            exit 1
+          fi
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
