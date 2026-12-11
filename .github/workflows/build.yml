@@ -39,7 +39,7 @@ jobs:
       matrix:
         include:
           - abi: arm64
-            tasks: ':app:compileArm64FossDebugKotlin :app:assembleArm64FossFast :app:testArm64FossDebugUnitTest --tests com.mochyy.mochymusic.account.OceansLibrarySnapshotTest'
+            tasks: ':app:compileArm64FossDebugKotlin :app:assembleArm64FossFast'
             expected_abis: arm64-v8a
           - abi: universal
             tasks: ':app:assembleUniversalFossFast :app:assembleUniversalFossDebug'
@@ -84,7 +84,13 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a tasks <<< "$BUILD_TASKS"
-          ./gradlew "${tasks[@]}" -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary
+          if ./gradlew "${tasks[@]}" -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary > "$RUNNER_TEMP/oceans-gradle.log" 2>&1; then
+            tail -n 30 "$RUNNER_TEMP/oceans-gradle.log"
+          else
+            grep -m 40 -E '^e: |^FAILURE:|^\* What went wrong:|^> |Caused by:|No space left|OutOfMemory' "$RUNNER_TEMP/oceans-gradle.log" || true
+            tail -c 24000 "$RUNNER_TEMP/oceans-gradle.log" | tail -n 80
+            exit 1
+          fi
           apk=$(find app/build/outputs/apk -name '*-foss-fast.apk' -print -quit)
           test -s "$apk"
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
@@ -180,6 +186,11 @@ jobs:
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 1
+      - name: Run the included library snapshot tests
+        if: matrix.abi == 'arm64'
+        shell: bash
+        run: |
+          ./gradlew :app:testArm64FossDebugUnitTest --tests com.mochyy.mochymusic.account.OceansLibrarySnapshotTest -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary
       - name: Check Android installation and update compatibility
         if: matrix.abi == 'universal'
         env:
@@ -190,7 +201,13 @@ jobs:
           gh run download 48689908597 --repo "$GITHUB_REPOSITORY" \
             --name app-universal-foss-debug --dir "$RUNNER_TEMP/oceans-beta"
           beta="$RUNNER_TEMP/oceans-beta/app-universal-foss-debug.apk"
-          printf '%s  %s\n' c3e67da9c7363626d26f2d6f18e9e3ee4289cc0394fb025eb43e59899373a4b4 "$beta" | sha256sum --check
+          if ! printf '%s  %s\n' c3e67da9c7363626d26f2d6f18e9e3ee4289cc0394fb025eb43e59899373a4b4 "$beta" | sha256sum --check; then
+            echo "::warning::The original distributed 0.5.0 binary is unavailable. The following Android checks use the public 0.4.0 beta.1 only."
+            beta="$RUNNER_TEMP/oceans-beta-0.4.0-beta.1.apk"
+            curl --fail --silent --show-error --location --output "$beta" \
+              "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/refs/heads/downloads/v0.4.0-beta.1/Oceans-v0.4.0-beta.1-universal-debug.apk"
+            printf '%s  %s\n' 4dec84e5a1a837b8496512212704c8e31561d618d43f8eee324805936e5f8309 "$beta" | sha256sum --check
+          fi
           debug=$(find app/build/outputs/apk -name '*-foss-debug.apk' -print -quit)
           fast=$(find app/build/outputs/apk -name '*-foss-fast.apk' -print -quit)
           sdkmanager --install 'emulator' 'system-images;android-34;default;x86_64'
