@@ -26,6 +26,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import org.json.JSONObject
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -2280,13 +2282,39 @@ class MusicService :
         return status
     }
 
+    private val oceansRadioSkipsKey = stringPreferencesKey("oceans_radio_skips")
+
+    private fun radioSkips(raw: String): JSONObject =
+        runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+
+    private suspend fun rankOceansRadio(items: List<MediaItem>): List<MediaItem> {
+        if (items.size < 2) return items
+        val library = database.getSongsByIds(items.map { it.mediaId }.distinct()).associateBy { it.song.id }
+        val skips = radioSkips(dataStore.get(oceansRadioSkipsKey, "{}"))
+        return items.withIndex().sortedBy { (index, item) ->
+            val song = library[item.mediaId]?.song
+            val played = ((song?.totalPlayTime ?: 0L) / 60_000).coerceIn(0L, 4L).toInt()
+            val saved = if (song?.liked == true) 4 else if (song?.inLibrary != null) 2 else 0
+            val skipped = skips.optInt(item.mediaId).coerceIn(0, 4)
+            index - played - saved + (skipped - 1).coerceAtLeast(0) * 5
+        }.map { it.value }
+    }
+
     // a queue's songs, with the ones the listener hides already taken out unless that would leave the queue empty
     private suspend fun readQueue(queue: Queue): Queue.Status =
         withContext(Dispatchers.IO) {
             val raw = queue.getInitialStatus()
                 .filterExplicit(dataStore.get(HideExplicitKey, false))
             val filtered = raw.filterVideoSongs(dataStore.get(HideVideoSongsKey, false))
-            if (filtered.items.isEmpty() && raw.items.isNotEmpty()) raw else filtered
+            val selected = if (filtered.items.isEmpty() && raw.items.isNotEmpty()) raw else filtered
+            if (queue !is YouTubeQueue || !queue.isMix()) return@withContext selected
+            val seed = queue.firstSongId?.let { id -> selected.items.indexOfFirst { it.mediaId == id } }
+                ?.takeIf { it >= 0 } ?: selected.mediaItemIndex
+            if (seed !in selected.items.indices) return@withContext selected
+            selected.copy(
+                items = selected.items.take(seed + 1) + rankOceansRadio(selected.items.drop(seed + 1)),
+                mediaItemIndex = seed,
+            )
         }
 
     // [blend] means the old song is still playing: a queue with a first song has it crossing over already, one without crosses once it's read; [read] is the queue already read while the old song played
@@ -2651,7 +2679,7 @@ class MusicService :
                 .getOrDefault(emptyList())
                 .filterExplicit(hideExplicit)
             val page = rawPage.filterVideoSongs(hideVideos).ifEmpty { rawPage }
-            if (page.isNotEmpty()) return page to false
+            if (page.isNotEmpty()) return (if (queue is YouTubeQueue && queue.isMix()) rankOceansRadio(page) else page) to false
         }
 
         if (!isInfiniteQueueEnabled() || player.repeatMode != REPEAT_MODE_OFF) return null
@@ -2659,7 +2687,7 @@ class MusicService :
         val rawInfinite = loadInfiniteQueueItems()
             .filterExplicit(hideExplicit)
         val infiniteItems = rawInfinite.filterVideoSongs(hideVideos).ifEmpty { rawInfinite }
-        return infiniteItems.takeIf { it.isNotEmpty() }?.let { it to true }
+        return infiniteItems.takeIf { it.isNotEmpty() }?.let { rankOceansRadio(it) to true }
     }
 
     private suspend fun loadInfiniteQueueItems(): List<MediaItem> {
@@ -2823,6 +2851,7 @@ class MusicService :
             }.getOrDefault(emptyList()).cleanRadio()
         }
 
+        radioItems = rankOceansRadio(radioItems)
         if (generation != queueGeneration) return
         // the song moved on while the station loaded, so this isn't its radio any more
         if (player.currentMediaItem?.mediaId != currentMediaId) return
@@ -5141,6 +5170,25 @@ class MusicService :
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             crossmixDirector.onUserSeek()
             scheduleCrossfade()
+            val previousId = oldPosition.mediaItem?.mediaId
+            if (previousId != null && previousId != newPosition.mediaItem?.mediaId &&
+                oldPosition.positionMs in 1_000L..12_000L && !dataStore.get(PauseListenHistoryKey, false)
+            ) {
+                scope.launch {
+                    dataStore.edit { prefs ->
+                        val counts = radioSkips(prefs[oceansRadioSkipsKey] ?: "{}")
+                        val count = counts.optInt(previousId)
+                        if (count < 4) {
+                            if (!counts.has(previousId) && counts.length() >= 200) {
+                                val ids = counts.keys()
+                                if (ids.hasNext()) counts.remove(ids.next())
+                            }
+                            counts.put(previousId, count + 1)
+                            prefs[oceansRadioSkipsKey] = counts.toString()
+                        }
+                    }
+                }
+            }
         }
         // this comes before the song change itself, the last moment the old song's real end spot is known
         val sameSong = reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&

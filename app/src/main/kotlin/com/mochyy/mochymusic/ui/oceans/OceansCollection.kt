@@ -19,6 +19,8 @@ import com.mochyy.mochymusic.account.OceansSupabase
 import com.mochyy.mochymusic.utils.dataStore
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,19 +53,21 @@ internal fun OceansLibrary(nav: NavController) {
     val player = LocalPlayerConnection.current
     val saved by remember(db) { db.likedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
     val lists by remember(db) { db.playlistsByCreateDateAsc() }.collectAsState(initial = emptyList())
-    var playlists by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf("Favoritos") }
+    val downloads by remember(db) { db.downloadedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
     var creating by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     OceanPage("Biblioteca") {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !playlists, onClick = { playlists = false }, label = { Text("Favoritos") })
-                FilterChip(selected = playlists, onClick = { playlists = true }, label = { Text("Playlists") })
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Favoritos", "Playlists", "Descargas").forEach { label ->
+                    FilterChip(selected = tab == label, onClick = { tab = label }, label = { Text(label) })
+                }
                 TextButton(onClick = { nav.navigate(ImportSyncRoute) }) { Text("Importar") }
             }
         }
-        if (playlists) {
+        if (tab == "Playlists") {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
@@ -87,10 +91,13 @@ internal fun OceansLibrary(nav: NavController) {
                 }
             }
         } else {
-            if (saved.isEmpty()) item { OceanRow("Aún no hay favoritos", "Marca una canción con el corazón del reproductor.") }
-            val tracks = saved.asReversed()
+            val tracks = if (tab == "Descargas") downloads.asReversed() else saved.asReversed()
+            if (tracks.isEmpty()) item {
+                if (tab == "Descargas") OceanRow("Aún no hay descargas", "Descarga canciones para escucharlas sin conexión.")
+                else OceanRow("Aún no hay favoritos", "Marca una canción con el corazón del reproductor.")
+            }
             itemsIndexed(tracks, key = { _, song -> song.song.id }) { index, song ->
-                OceanSong(song, player, nav) { player?.playQueue(ListQueue("Favoritos", tracks.map { it.toMediaItem() }, index)) }
+                OceanSong(song, player, nav) { player?.playQueue(ListQueue(tab, tracks.map { it.toMediaItem() }, index)) }
             }
         }
         item {

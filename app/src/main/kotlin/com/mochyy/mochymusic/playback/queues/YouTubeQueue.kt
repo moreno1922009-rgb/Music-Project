@@ -184,7 +184,7 @@ class YouTubeQueue(
     }
 
     // a song on its own or a radio is youtube picking for you, curated (RDCLAK) and normal playlists and albums play as they are
-    private fun isMix(): Boolean {
+    internal fun isMix(): Boolean {
         val playlistId = endpoint.playlistId ?: return true
         return playlistId.startsWith("RD") && !playlistId.startsWith("RDCLAK")
     }

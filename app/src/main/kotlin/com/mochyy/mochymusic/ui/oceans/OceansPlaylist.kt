@@ -15,9 +15,12 @@ import com.mochyy.mochymusic.db.entities.PlaylistEvent
 import com.mochyy.mochymusic.db.entities.PlaylistSong
 import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.playback.queues.ListQueue
+import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.ui.component.LocalMenuState
+import com.mochyy.mochymusic.ui.component.TopToaster
 import com.mochyy.mochymusic.ui.menu.SongMenu
 import java.time.LocalDateTime
+import kotlinx.coroutines.launch
 
 internal const val OceansPlaylistRoute = "oceans_playlist/{playlistId}"
 
@@ -27,6 +30,7 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
     val player = LocalPlayerConnection.current
     val sync = LocalSyncUtils.current
     val menu = LocalMenuState.current
+    val scope = rememberCoroutineScope()
     val playlist by remember(db, id) { db.playlist(id) }.collectAsState(initial = null)
     val loaded by remember(db, id) { db.playlistSongs(id) }.collectAsState(initial = null)
     val list = playlist
@@ -107,11 +111,34 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
         text = { Text("«${removing.song.song.title}» se quitará de esta lista.") },
         confirmButton = {
             TextButton(onClick = {
-                db.transaction {
-                    move(id, removing.map.position, Int.MAX_VALUE)
-                    delete(removing.map.copy(position = Int.MAX_VALUE))
-                }
                 removeId = null
+                scope.launch {
+                    var removed = removing.map
+                    var deleted = false
+                    db.withTransaction {
+                        if (playlistEntityBlocking(id)?.let { it.isEditable && it.browseId == null } != true) return@withTransaction
+                        removed = playlistSongMaps(id, 0).firstOrNull { it.id == removed.id } ?: return@withTransaction
+                        move(id, removed.position, Int.MAX_VALUE)
+                        delete(removed.copy(position = Int.MAX_VALUE))
+                        deleted = true
+                    }
+                    if (deleted) TopToaster.show(
+                        text = "«${removing.song.song.title}» se quitó de la lista",
+                        thumbnail = removing.song.song.thumbnailUrl,
+                        iconRes = R.drawable.playlist_add,
+                        actionLabel = "Deshacer",
+                        onAction = {
+                            db.transaction {
+                                if (playlistEntityBlocking(id)?.let { it.isEditable && it.browseId == null } != true) return@transaction
+                                val entries = playlistSongMaps(id, 0)
+                                if (entries.any { it.id == removed.id }) return@transaction
+                                val end = (entries.lastOrNull()?.position ?: -1) + 1
+                                insert(removed.copy(position = Int.MAX_VALUE))
+                                move(id, Int.MAX_VALUE, removed.position.coerceAtMost(end))
+                            }
+                        },
+                    )
+                }
             }) { Text("Quitar") }
         },
         dismissButton = { TextButton(onClick = { removeId = null }) { Text("Cancelar") } },

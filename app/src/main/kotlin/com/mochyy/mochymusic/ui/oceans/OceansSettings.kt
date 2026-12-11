@@ -3,6 +3,7 @@ package com.mochyy.mochymusic.ui.oceans
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.*
@@ -42,26 +43,49 @@ internal fun OceansSettings(nav: NavController) {
             Text("Ajustes", style = MaterialTheme.typography.headlineLarge)
         }
     }) {
-        item { OceanSection("Cuenta y diseño") }
         if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
-            item { OceansSettingsLink(R.drawable.person, "Cuenta Oceans", "Registro, inicio de sesión y Pase Oceans") {
-                nav.navigate(OceansAccountRoute)
-            } }
+            item(key = "account") {
+                OceansSettingsGroup {
+                    OceansSettingsLink(R.drawable.person, "Cuenta y Pase Oceans", "Inicio de sesión y biblioteca en la nube") {
+                        nav.navigate(OceansAccountRoute)
+                    }
+                }
+            }
         }
-        item { OceansSettingsLink(R.drawable.person, "Gustos musicales", "Edita tus artistas y géneros") { nav.navigate(OceansTasteRoute) } }
-        item { OceansSettingsLink(R.drawable.palette, "Personalización avanzada", "Paletas, fondo, letras y movimiento") {
-            nav.navigate(OceansPersonalizationRoute)
-        } }
-        item { OceanSection("Sonido") }
-        item { OceansSettingsLink(R.drawable.equalizer, "Audio Lab", "Ecualización, efectos y transiciones") { nav.navigate("audio_lab") } }
-        item { OceansSettingsLink(R.drawable.play, "Reproducción", "Calidad, continuidad y controles") { nav.navigate(PlaybackSettingsRoute) } }
-        item { OceansSettingsLink(R.drawable.speaker_apple, "Dispositivos y USB", "Salida de audio y Audio Pass") { nav.navigate("audio_pass") } }
-        item { OceanSection("Biblioteca y aplicación") }
-        item { OceansSettingsLink(R.drawable.sync, "Importar y sincronizar", "Trae y actualiza tus listas") { nav.navigate(ImportSyncRoute) } }
-        item { OceansSettingsLink(R.drawable.storage, "Almacenamiento", "Caché, descargas y archivos") {
-            nav.navigate(com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute)
-        } }
-        item { OceansSettingsLink(R.drawable.info, "Acerca de", "Versión, código, licencia y créditos") { nav.navigate(OceansAboutRoute) } }
+        item(key = "profile") {
+            OceansSettingsGroup("Perfil y diseño") {
+                OceansSettingsLink(R.drawable.person, "Gustos musicales", "Edita tus artistas y géneros") { nav.navigate(OceansTasteRoute) }
+                OceansSettingsLink(R.drawable.palette, "Personalización avanzada", "Paletas, fondo, letras y movimiento") {
+                    nav.navigate(OceansPersonalizationRoute)
+                }
+            }
+        }
+        item(key = "sound") {
+            OceansSettingsGroup("Sonido") {
+                OceansSettingsLink(R.drawable.equalizer, "Audio Lab", "Ecualización, efectos y transiciones") { nav.navigate("audio_lab") }
+                OceansSettingsLink(R.drawable.play, "Reproducción", "Calidad, continuidad y controles") { nav.navigate(PlaybackSettingsRoute) }
+                OceansSettingsLink(R.drawable.speaker_apple, "Dispositivos y USB", "Salida de audio y Audio Pass") { nav.navigate("audio_pass") }
+            }
+        }
+        item(key = "library") {
+            OceansSettingsGroup("Biblioteca y aplicación") {
+                OceansSettingsLink(R.drawable.sync, "Importar y sincronizar", "Trae y actualiza tus listas") { nav.navigate(ImportSyncRoute) }
+                OceansSettingsLink(R.drawable.storage, "Almacenamiento", "Caché, descargas y archivos") {
+                    nav.navigate(com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute)
+                }
+                OceansSettingsLink(R.drawable.info, "Acerca de", "Versión, código, licencia y créditos") { nav.navigate(OceansAboutRoute) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OceansSettingsGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        if (title != null) OceanSection(title)
+        Surface(shape = RoundedCornerShape(20.dp), color = OceanPanel) {
+            Column(Modifier.fillMaxWidth().padding(8.dp), content = content)
+        }
     }
 }
 
