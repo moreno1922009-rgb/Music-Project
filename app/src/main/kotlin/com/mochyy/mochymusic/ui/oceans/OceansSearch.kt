@@ -1,6 +1,27 @@
 package com.mochyy.mochymusic.ui.oceans
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.LocalDatabase
+import com.mochyy.mochymusic.account.OceansAccountViewModel
+import com.mochyy.mochymusic.utils.dataStore
+import com.mochyy.mochymusic.constants.PauseSearchHistoryKey
+import com.mochyy.mochymusic.ui.menu.AddToPlaylistDialog
+import com.music.innertube.models.YTItem
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -37,20 +58,89 @@ private val SearchFilters = listOf(
     "Álbumes" to FILTER_ALBUM, "Listas" to FILTER_COMMUNITY_PLAYLIST, "Videos" to FILTER_VIDEO,
 )
 
+private fun recentKey(user: String?) = stringPreferencesKey("oceans_recent_search_items_" + (user ?: "guest"))
+private fun decodeRecent(value: String?): List<YTItem> =
+    runCatching { tasteJson.decodeFromString<List<YTItem>>(value ?: "[]") }.getOrDefault(emptyList())
+        .filter { it is SongItem || it is ArtistItem }.distinctBy { it.id }.take(30)
+
 @Composable
-internal fun OceansSearch(nav: NavController) {
-    var input by rememberSaveable { mutableStateOf("") }
-    OceanPage("Buscar", "Canciones, artistas y álbumes") {
-        item { OceanSearchField(input, { input = it }) { nav.navigate(searchRoute(it)) } }
-        item {
-            OceanRow("Pulso azul", "Demo de Oceans con letra sincronizada")
-            OceansDemo(Modifier.padding(top = 8.dp))
+private fun rememberRecentSelection(account: OceansAccountViewModel): (YTItem) -> Unit {
+    val store = LocalContext.current.applicationContext.dataStore
+    val scope = rememberCoroutineScope()
+    val key = recentKey(account.userId)
+    return { entry ->
+        if (entry is SongItem || entry is ArtistItem) scope.launch {
+            store.edit { prefs ->
+                if (prefs[PauseSearchHistoryKey] != true) {
+                    val updated = (listOf(entry) + decodeRecent(prefs[key]).filterNot { it.id == entry.id }).take(30)
+                    prefs[key] = tasteJson.encodeToString<List<YTItem>>(updated)
+                }
+            }
         }
     }
 }
 
 @Composable
-internal fun OceansSearchResults(nav: NavController, model: OnlineSearchViewModel = hiltViewModel()) {
+internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
+    var input by rememberSaveable { mutableStateOf("") }
+    val store = LocalContext.current.applicationContext.dataStore
+    val prefs by store.data.collectAsState(initial = null)
+    val key = recentKey(account.userId)
+    val recent = remember(prefs?.get(key)) { decodeRecent(prefs?.get(key)) }
+    val record = rememberRecentSelection(account)
+    val scope = rememberCoroutineScope()
+    val player = LocalPlayerConnection.current
+    val db = LocalDatabase.current
+    var saveSong by remember { mutableStateOf<SongItem?>(null) }
+    val playingId = player?.mediaMetadata?.collectAsState()?.value?.id
+    OceanPage("", heading = {
+        OceanSearchField(input, { input = it }) { nav.navigate(searchRoute(it)); input = "" }
+    }) {
+        if (recent.isNotEmpty()) item { OceanSection("Recientes") }
+        items(recent, key = { it.id }) { entry ->
+            val song = entry as? SongItem
+            val subtitle = if (song != null) "Canción · " + song.artists.joinToString { it.name } else "Artista"
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                record(entry)
+                when (entry) {
+                    is SongItem -> player?.playQueue(YouTubeQueue.radio(entry.toMediaMetadata()))
+                    is ArtistItem -> nav.navigate("artist/${entry.id}")
+                    else -> Unit
+                }
+            }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OceanCover(entry.thumbnail, Modifier.size(54.dp).clip(if (song == null) CircleShape else RoundedCornerShape(8.dp)))
+                Column(Modifier.weight(1f)) {
+                    Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (playingId == entry.id) OceanCyan else MaterialTheme.colorScheme.onSurface)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (song != null) IconButton(onClick = { saveSong = song }, modifier = Modifier.size(42.dp)) {
+                    Icon(painterResource(R.drawable.add), "Guardar en playlist")
+                }
+                IconButton(onClick = { scope.launch { store.edit { p ->
+                    p[key] = tasteJson.encodeToString<List<YTItem>>(decodeRecent(p[key]).filterNot { it.id == entry.id })
+                } } }, modifier = Modifier.size(42.dp)) {
+                    Icon(painterResource(R.drawable.close), "Eliminar de recientes", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (recent.isNotEmpty()) item {
+            TextButton(onClick = { scope.launch { store.edit { it.remove(key) } } }) { Text("Borrar historial") }
+        }
+    }
+    saveSong?.let { song ->
+        AddToPlaylistDialog(isVisible = true, onGetSong = {
+            db.withTransaction { db.insert(song.toMediaMetadata()) }
+            listOf(song.id)
+        }, onDismiss = { saveSong = null }, topSongId = song.id, topSongArtworkUrl = song.thumbnail)
+    }
+}
+
+@Composable
+internal fun OceansSearchResults(nav: NavController, account: OceansAccountViewModel, model: OnlineSearchViewModel = hiltViewModel()) {
+    val record = rememberRecentSelection(account)
     var input by rememberSaveable(model.query) { mutableStateOf(model.query) }
     val filter by model.filter.collectAsState()
     val page = filter?.let { model.viewStateMap[it.value] }
@@ -59,14 +149,16 @@ internal fun OceansSearchResults(nav: NavController, model: OnlineSearchViewMode
     val results = if (filter == null) summary?.summaries?.flatMap { it.items }?.distinctBy { it.id } else page?.items
     val player = LocalPlayerConnection.current
     val menu = LocalMenuState.current
-    OceanPage("Buscar", back = { nav.navigateUp() }) {
-        item {
-            OceanSearchField(input, { input = it }) { query ->
+    OceanPage("", heading = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { nav.navigateUp() }) { Icon(painterResource(R.drawable.arrow_back), "Volver") }
+            Box(Modifier.weight(1f)) { OceanSearchField(input, { input = it }) { query ->
                 if (query != model.query) nav.navigate(searchRoute(query)) {
                     popUpTo(searchRoute(model.query)) { inclusive = true }
                 }
-            }
+            } }
         }
+    }) {
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(SearchFilters) { (label, candidate) ->
@@ -83,12 +175,13 @@ internal fun OceansSearchResults(nav: NavController, model: OnlineSearchViewMode
             results.isEmpty() -> item { OceanRow("Sin resultados", "Prueba con otra canción, artista o álbum.") }
             else -> items(results, key = { it.id }) { entry ->
                 val subtitle = when (entry) {
-                    is SongItem -> entry.artists.joinToString { it.name }
+                    is SongItem -> "Canción · " + entry.artists.joinToString { it.name }
                     is AlbumItem -> listOfNotNull("Álbum", entry.artists?.joinToString { it.name }).joinToString(" · ")
                     is PlaylistItem -> "Lista"
                     is ArtistItem -> "Artista"
                 }
                 OceanRow(entry.title, subtitle, entry.thumbnail, true, onClick = {
+                    record(entry)
                     when (entry) {
                         is SongItem -> player?.playQueue(YouTubeQueue.radio(entry.toMediaMetadata()))
                         is AlbumItem -> nav.navigate("album/${entry.id}")
@@ -118,11 +211,22 @@ private fun OceanSearchField(input: String, onInput: (String) -> Unit, onSearch:
             onSearch(query)
         }
     }
-    OutlinedTextField(
+    TextField(
         value = input, onValueChange = { onInput(it.take(150)) }, modifier = Modifier.fillMaxWidth(),
-        singleLine = true, label = { Text("Busca música") },
+        singleLine = true, placeholder = { Text("¿Qué quieres escuchar?") },
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = OceanPanel, unfocusedContainerColor = OceanPanel,
+            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+        ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { submit() }),
-        trailingIcon = { TextButton(onClick = submit, enabled = input.isNotBlank()) { Text("Buscar") } },
+        trailingIcon = {
+            if (input.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onInput("") }, modifier = Modifier.size(36.dp)) { Icon(painterResource(R.drawable.close), "Limpiar") }
+                TextButton(onClick = submit) { Text("Buscar") }
+            }
+        },
     )
 }

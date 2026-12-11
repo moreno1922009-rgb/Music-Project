@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -97,6 +98,7 @@ class ArtistViewModel @Inject constructor(
     val bannerLook: StateFlow<ArtistBannerLook?> = _bannerLook
 
     private val _subscribed = MutableStateFlow<Boolean?>(null)
+    private var subscriptionBusy = false
     val subscribed: StateFlow<Boolean?> = _subscribed
 
     val libraryArtist = database.artist(artistId)
@@ -233,14 +235,30 @@ class ArtistViewModel @Inject constructor(
 
     /** follows the channel on the signed-in YouTube account; flips at once and backs out on failure */
     fun toggleSubscribe() {
-        val channelId = _page.value?.artist?.channelId ?: return
-        val target = _subscribed.value != true
-        _subscribed.value = target
-        viewModelScope.launch(Dispatchers.IO) {
-            YouTube.subscribeChannel(channelId, target).onFailure {
-                _subscribed.value = !target
-                reportException(it)
-            }
+        val artist = _page.value?.artist ?: return
+        if (subscriptionBusy) return
+        subscriptionBusy = true
+        val previous = _subscribed.value
+        val target = previous != true
+        viewModelScope.launch {
+            try {
+                val channelId = artist.channelId ?: withContext(Dispatchers.IO) { YouTube.getChannelId(artist.id) }
+                check(channelId.isNotBlank()) { "Canal de YouTube no disponible" }
+                withContext(Dispatchers.IO) { YouTube.subscribeChannel(channelId, target).getOrThrow() }
+                _subscribed.value = target
+                val existing = database.artist(artist.id).first()?.artist
+                database.transaction {
+                    val saved = (existing ?: ArtistEntity(id = artist.id, name = artist.title,
+                        thumbnailUrl = artist.thumbnail, channelId = channelId)).copy(
+                        bookmarkedAt = if (target) LocalDateTime.now() else null)
+                    if (existing == null) insert(saved) else update(saved)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) {
+                _subscribed.value = previous
+                reportException(e)
+                android.widget.Toast.makeText(context, "No se pudo actualizar la suscripción de YouTube", android.widget.Toast.LENGTH_SHORT).show()
+            } finally { subscriptionBusy = false }
         }
     }
 

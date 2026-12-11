@@ -281,6 +281,10 @@ class MainActivity : ComponentActivity() {
 
     internal fun clearOceansRecoveryCode() { oceansRecoveryCode = null }
 
+    internal var oceansGoogleCode by mutableStateOf<String?>(null)
+        private set
+    internal fun clearOceansGoogleCode() { oceansGoogleCode = null }
+
     private var openUpdateRequests by mutableStateOf(0)
 
     // the device link's notification asks for its sheet through this
@@ -708,6 +712,29 @@ class MainActivity : ComponentActivity() {
                 val currentRoute by remember {
                     derivedStateOf { navBackStackEntry?.destination?.route }
                 }
+                val account: com.mochyy.mochymusic.account.OceansAccountViewModel =
+                    androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = this@MainActivity)
+                val tastePrefs by this@MainActivity.applicationContext.dataStore.data.collectAsState(initial = null)
+                val tasteReady = tastePrefs?.let {
+                    com.mochyy.mochymusic.ui.oceans.readOceansTaste(it, account.userId).complete
+                } ?: false
+                val needsWelcome = com.mochyy.mochymusic.account.OceansSupabase.configured &&
+                    !account.signedIn && tastePrefs?.get(com.mochyy.mochymusic.ui.oceans.OceansWelcomeSeenKey) != true
+                val authRoute = currentRoute == com.mochyy.mochymusic.ui.oceans.OceansWelcomeRoute ||
+                    currentRoute == com.mochyy.mochymusic.ui.oceans.OceansAccountRoute
+                val independentPage = authRoute || currentRoute == com.mochyy.mochymusic.ui.oceans.OceansTasteRoute
+                val hideOceansChrome = independentPage || tastePrefs == null || account.busy && !account.signedIn ||
+                    needsWelcome || !tasteReady
+                LaunchedEffect(currentRoute, tastePrefs, account.busy, account.signedIn, account.restoreFailed, account.userId) {
+                    if (currentRoute == null || tastePrefs == null || account.busy || independentPage) return@LaunchedEffect
+                    if (account.restoreFailed) {
+                        navController.navigate(com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) { launchSingleTop = true }
+                    } else if (needsWelcome) {
+                        navController.navigate(com.mochyy.mochymusic.ui.oceans.OceansWelcomeRoute) { launchSingleTop = true }
+                    } else if (!tasteReady) {
+                        navController.navigate(com.mochyy.mochymusic.ui.oceans.OceansTasteRoute) { launchSingleTop = true }
+                    }
+                }
 
                 // the tab lit in the bar is read off the back stack every time, never remembered:
                 // a page belongs to the tab page under it, however it was reached
@@ -736,7 +763,7 @@ class MainActivity : ComponentActivity() {
                 PlayerSystemBarsSync(playerBottomSheetState)
 
                 val dockHasTrack = playerConnection != null && !playerBottomSheetState.isDismissed
-                val dockHeight = oceansDockHeight(oceansTablet, dockHasTrack)
+                val dockHeight = if (hideOceansChrome) 0.dp else oceansDockHeight(oceansTablet, dockHasTrack)
                 val playerAwareWindowInsets = remember(bottomInset, dockHeight) {
                     windowsInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
                         .add(WindowInsets(top = AppBarHeight, bottom = bottomInset + dockHeight))
@@ -942,7 +969,7 @@ class MainActivity : ComponentActivity() {
                             snackbarHost = { SnackbarHost(snackbarHostState) },
                             topBar = {
                                 AnimatedVisibility(
-                                    visible = shouldShowTopBar,
+                                    visible = shouldShowTopBar && !hideOceansChrome,
                                     enter = fadeIn(animationSpec = tween(durationMillis = 300)),
                                     exit = fadeOut(animationSpec = tween(durationMillis = 200))
                                 ) {
@@ -1014,7 +1041,7 @@ class MainActivity : ComponentActivity() {
                                         playerBottomSheetState.isExpandedOrExpanding || playerBottomSheetState.progress > 0.001f
                                     }
                                 }
-                                if (currentRoute != "wrapped" && currentRoute != "update" && !hideAppChrome.value) {
+                                if (currentRoute != "wrapped" && currentRoute != "update" && !hideAppChrome.value && !hideOceansChrome) {
                                     if (showPlayerSheet) {
                                         OceansPlayer(playerBottomSheetState, navController)
                                     } else {
@@ -1092,7 +1119,7 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                     Row(Modifier.fillMaxSize()) {
-                                    if (oceansTablet && !hideAppChrome.value) {
+                                    if (oceansTablet && !hideAppChrome.value && !hideOceansChrome) {
                                         OceansRail(
                                             screens = navigationItems,
                                             selectedRoute = selectedTabRoute,
@@ -1177,7 +1204,7 @@ class MainActivity : ComponentActivity() {
                                             snackbarHostState = snackbarHostState
                                         )
                                     }
-                                    if (oceansTablet && !hideAppChrome.value && currentRoute != "audio_lab" &&
+                                    if (oceansTablet && !hideAppChrome.value && !hideOceansChrome && currentRoute != "audio_lab" &&
                                         (selectedTabRoute == Screens.Search.route || selectedTabRoute == Screens.Library.route)
                                     ) {
                                         OceansLyrics(
@@ -1429,6 +1456,17 @@ class MainActivity : ComponentActivity() {
             if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
                 oceansRecoveryCode = uri.getQueryParameter("code")?.takeIf { it.length in 1..512 } ?: ""
                 navController.navigate(com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) { launchSingleTop = true }
+            }
+            return
+        }
+        if (uri.scheme == BuildConfig.APPLICATION_ID && uri.host == "auth" && uri.path == "/callback") {
+            if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
+                oceansGoogleCode = uri.getQueryParameter("code")?.takeIf { it.length in 1..512 } ?: ""
+                val current = navController.currentDestination?.route
+                if (current != com.mochyy.mochymusic.ui.oceans.OceansWelcomeRoute &&
+                    current != com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) {
+                    navController.navigate(com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) { launchSingleTop = true }
+                }
             }
             return
         }

@@ -8,7 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,25 +36,25 @@ internal fun OceanPage(
     subtitle: String? = null,
     back: (() -> Unit)? = null,
     heading: (@Composable () -> Unit)? = null,
+    state: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(OceanPanel, OceanNavy, OceanNavy)),
-        ).imePadding(),
+        state = state,
+        modifier = Modifier.fillMaxSize().background(OceanNavy).imePadding(),
         contentPadding = PaddingValues(
-            start = 20.dp, end = 20.dp,
+            start = 16.dp, end = 16.dp,
             top = maxOf(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 20.dp, 24.dp),
             bottom = insets.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item(key = "oceans_heading") {
             Column {
                 if (back != null) TextButton(onClick = back) { Text("Volver") }
                 if (heading != null) heading()
-                else Text(title, style = MaterialTheme.typography.headlineLarge)
+                else Text(title, style = MaterialTheme.typography.headlineSmall)
                 if (subtitle != null) {
                     Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
@@ -72,11 +75,11 @@ internal fun OceanRow(
     icon: Int? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
-        modifier = Modifier.fillMaxWidth().clip(shape).background(OceanPanel).border(1.dp, OceanCyan.copy(alpha = 0.18f), shape)
+        modifier = Modifier.fillMaxWidth().clip(shape)
             .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
-            .heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            .heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -86,7 +89,7 @@ internal fun OceanRow(
         }
         if (showArtwork) OceanCover(artwork, Modifier.size(48.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -99,12 +102,12 @@ internal fun OceanRow(
 @Composable
 internal fun OceanCover(art: Any?, modifier: Modifier) {
     val frame = modifier.clip(RoundedCornerShape(10.dp)).background(OceanPanel)
-    if (art == null) {
-        Image(painterResource(R.drawable.oceans_launcher), contentDescription = null, modifier = frame)
+    if (art == null || (art is String && art.isBlank())) {
+        Box(frame, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.music_note), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
     } else {
         AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = frame,
-            placeholder = painterResource(R.drawable.oceans_launcher),
-            error = painterResource(R.drawable.oceans_launcher))
+            placeholder = painterResource(R.drawable.music_note),
+            error = painterResource(R.drawable.music_note))
     }
 }
 
@@ -136,6 +139,6 @@ internal fun OceanToggle(label: String, enabled: Boolean, onChange: (Boolean) ->
 
 @Composable
 internal fun OceanSection(title: String) {
-    Text(title, color = OceanCyan, style = MaterialTheme.typography.titleLarge,
+    Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge,
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
 }

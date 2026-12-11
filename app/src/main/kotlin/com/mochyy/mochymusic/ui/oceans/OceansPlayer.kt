@@ -26,6 +26,8 @@ import com.mochyy.mochymusic.constants.*
 import com.mochyy.mochymusic.ui.component.BottomSheet
 import com.mochyy.mochymusic.ui.component.BottomSheetState
 import com.mochyy.mochymusic.ui.player.LyricsScreen
+import com.mochyy.mochymusic.ui.player.YouTubeVideoBackground
+import com.mochyy.mochymusic.ui.player.rememberSongVideoLookup
 import com.mochyy.mochymusic.ui.player.QueueScreen
 import com.mochyy.mochymusic.ui.player.menu.LyricsProviderSheet
 import com.mochyy.mochymusic.ui.player.menu.PlayerActionMenu
@@ -33,7 +35,7 @@ import com.mochyy.mochymusic.utils.makeTimeString
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
 
-private enum class PlayerPanel { Cover, Lyrics, Queue }
+private enum class PlayerPanel { Cover, Video, Lyrics, Queue }
 
 @Composable
 internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
@@ -47,6 +49,26 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
     val (background) = rememberEnumPreference(FlagshipBackgroundStyleKey, PlayerBackgroundStyle.AMBIENT)
     val duration = if (motion) (270 / animationSpeed.coerceIn(0.5f, 2f)).toInt() else 0
     var panel by rememberSaveable { mutableStateOf(PlayerPanel.Cover) }
+    val metadata by connection.mediaMetadata.collectAsState()
+    val (wifiOnly) = rememberPreference(OceansVideoWifiKey, true)
+    val (offline) = rememberPreference(OfflineModeKey, false)
+    val (hideVideo) = rememberPreference(HideVideoSongsKey, false)
+    val foreground = rememberVideoForeground()
+    val network = rememberVideoNetwork(wifiOnly)
+    val videoAllowed = !offline && !hideVideo && network && foreground && state.isExpandedOrExpanding
+    val lookup = rememberSongVideoLookup(track.mediaId, track.title, track.artist,
+        metadata?.id == track.mediaId && metadata?.isVideoSong == true,
+        enabled = panel == PlayerPanel.Video && videoAllowed)
+    val pendingVideo = OceansVideoLaunch.requestedId
+    LaunchedEffect(pendingVideo, track.mediaId, state.isExpandedOrExpanding) {
+        if (pendingVideo != null && pendingVideo == track.mediaId && state.isExpandedOrExpanding) {
+            panel = PlayerPanel.Video
+            OceansVideoLaunch.requestedId = null
+        }
+    }
+    LaunchedEffect(state.isExpandedOrExpanding) {
+        if (!state.isExpandedOrExpanding) panel = PlayerPanel.Cover
+    }
     var menu by remember { mutableStateOf(false) }
     var sources by remember { mutableStateOf(false) }
 
@@ -56,17 +78,17 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
         nav.navigate(route) { launchSingleTop = true }
     }
 
-    BottomSheet(state = state, collapsedContent = {}, dragsWhenOpen = { panel == PlayerPanel.Cover }) {
+    BottomSheet(state = state, collapsedContent = {}, dragsWhenOpen = { panel == PlayerPanel.Cover || panel == PlayerPanel.Video }) {
         val screenHeight = LocalConfiguration.current.screenHeightDp.dp
         BoxWithConstraints(Modifier.fillMaxSize().background(OceanNavy)) {
             val wide = maxWidth >= 700.dp && maxWidth > maxHeight
-            if (artworkTheme && background in listOf(PlayerBackgroundStyle.AMBIENT, PlayerBackgroundStyle.COVER_GRADIENT)) {
+            if (panel != PlayerPanel.Video && artworkTheme && background in listOf(PlayerBackgroundStyle.AMBIENT, PlayerBackgroundStyle.COVER_GRADIENT)) {
                 Crossfade(track.thumbnailUrl, Modifier.matchParentSize().then(if (noBlur) Modifier else Modifier.blur(35.dp)),
                     animationSpec = tween(duration), label = "oceans-player-background") { art ->
                     if (art != null) OceanCover(art, Modifier.fillMaxSize())
                 }
             }
-            if (background != PlayerBackgroundStyle.SOLID) {
+            if (panel != PlayerPanel.Video && background != PlayerBackgroundStyle.SOLID) {
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                     listOf(OceanNavy.copy(alpha = 0.72f), OceanPanel.copy(alpha = 0.85f), OceanNavy),
                 )))
@@ -74,7 +96,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
             Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DockButton(R.drawable.expand_more, "Cerrar reproductor", state::collapseSoft)
-                    Text("En reproducción", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OceanCyan)
+                    Text("En reproducción", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Color.White)
                     DockButton(R.drawable.equalizer, "Audio Lab", { openRoute("audio_lab") })
                     DockButton(R.drawable.more_vert, "Opciones", { menu = true })
                 }
@@ -89,6 +111,23 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                     val details: @Composable (PlayerPanel, Modifier) -> Unit = { page, modifier ->
                         when (page) {
                             PlayerPanel.Cover -> artwork()
+                            PlayerPanel.Video -> Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(10.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
+                                if (videoAllowed && lookup.video != null) {
+                                    OceanCover(track.thumbnailUrl, Modifier.fillMaxSize())
+                                    YouTubeVideoBackground(lookup.video, transport.isPlaying, glassState = null,
+                                        modifier = Modifier.fillMaxSize(), fit = { 1f })
+                                } else {
+                                    OceanCover(track.thumbnailUrl, Modifier.fillMaxSize())
+                                    Surface(color = Color.Black.copy(alpha = .8f), shape = RoundedCornerShape(12.dp)) {
+                                        Text(when {
+                                            !videoAllowed -> "Video no disponible con esta conexión"
+                                            lookup.searching -> "Buscando videoclip…"
+                                            else -> "No se encontró un videoclip"
+                                        }, Modifier.padding(12.dp), color = Color.White)
+                                    }
+                                }
+                            }
                             PlayerPanel.Lyrics -> LyricsScreen(
                                 onClose = { panel = PlayerPanel.Cover }, screenHeight = screenHeight,
                                 contentBottomInset = 0.dp, showHeader = false, onSwitchSource = { sources = true },
@@ -102,14 +141,24 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                     }
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        if (wide && panel != PlayerPanel.Cover) artwork()
+                        if (wide && panel != PlayerPanel.Cover && panel != PlayerPanel.Video) artwork()
                         Crossfade(panel, Modifier.weight(1f).fillMaxHeight(), animationSpec = tween(duration),
                             label = "oceans-player-panel") { page ->
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { details(page, Modifier) }
                         }
                     }
                 }
+                if (!hideVideo) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        FilterChip(selected = panel == PlayerPanel.Video,
+                            onClick = { panel = if (panel == PlayerPanel.Video) PlayerPanel.Cover else PlayerPanel.Video },
+                            label = { Text(if (panel == PlayerPanel.Video) "Cambiar a audio" else "Cambiar a video") },
+                            enabled = panel == PlayerPanel.Video || videoAllowed,
+                            shape = RoundedCornerShape(24.dp))
+                    }
+                }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (panel == PlayerPanel.Video) OceanCover(track.thumbnailUrl, Modifier.size(48.dp))
                     Crossfade(track, Modifier.weight(1f), animationSpec = tween(duration),
                         label = "oceans-track-title") { current ->
                         Column(Modifier.padding(start = 8.dp)) {
@@ -142,7 +191,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                         }, tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) Color.White else OceanCyan)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    FilterChip(panel == PlayerPanel.Cover, { panel = PlayerPanel.Cover }, { Text("Portada") })
+                    FilterChip(panel == PlayerPanel.Cover || panel == PlayerPanel.Video, { panel = if (panel == PlayerPanel.Video) PlayerPanel.Video else PlayerPanel.Cover }, { Text("Reproductor") })
                     Spacer(Modifier.width(8.dp))
                     FilterChip(panel == PlayerPanel.Lyrics, { panel = PlayerPanel.Lyrics }, { Text("Letras") })
                     Spacer(Modifier.width(8.dp))

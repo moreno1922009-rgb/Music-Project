@@ -48,6 +48,7 @@ internal fun OceansSettings(nav: NavController) {
                 nav.navigate(OceansAccountRoute)
             } }
         }
+        item { OceansSettingsLink(R.drawable.person, "Gustos musicales", "Edita tus artistas y géneros") { nav.navigate(OceansTasteRoute) } }
         item { OceansSettingsLink(R.drawable.palette, "Personalización avanzada", "Paletas, fondo, letras y movimiento") {
             nav.navigate(OceansPersonalizationRoute)
         } }

@@ -408,10 +408,10 @@ fun ArtistScreen(
                                 isPlaying = isThisQueue && isPlayingState.value,
                                 liked = liked,
                                 subscribed = subscribed,
-                                showSubscribe = signedIn && page?.artist?.channelId != null,
+                                showSubscribe = !isLocalArtist && page != null,
                                 onPlay = { if (isThisQueue) playerConnection.togglePlayPause() else playTopSongs() },
                                 onLike = viewModel::toggleLike,
-                                onSubscribe = viewModel::toggleSubscribe,
+                                onSubscribe = { if (signedIn) viewModel.toggleSubscribe() else navController.navigate(com.mochyy.mochymusic.ui.screens.settings.importsync.YouTubeLoginRoute) },
                             )
                         }
                         }

@@ -28,7 +28,8 @@ internal object OceansSupabase {
     }
 
     class Failure(val status: Int, val code: String?) : Exception()
-    class Session(val access: String, val refresh: String, val email: String, val expiresAt: Long)
+    class Session(val access: String, val refresh: String, val email: String, val expiresAt: Long,
+        val userId: String, val displayName: String?, val avatarUrl: String?)
 
     suspend fun register(email: String, password: String) {
         send("/auth/v1/signup", "email" to email, "password" to password)
@@ -49,6 +50,14 @@ internal object OceansSupabase {
             "code_challenge" to challenge, "code_challenge_method" to "s256")
     }
 
+    fun googleAuthorizationUrl(challenge: String): android.net.Uri =
+        android.net.Uri.parse("$project/auth/v1/authorize").buildUpon()
+            .appendQueryParameter("provider", "google")
+            .appendQueryParameter("redirect_to", "${BuildConfig.APPLICATION_ID}://auth/callback")
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "s256")
+            .build()
+
     suspend fun exchangeRecovery(code: String, verifier: String): Session =
         send("/auth/v1/token?grant_type=pkce", "auth_code" to code, "code_verifier" to verifier).session()
 
@@ -66,17 +75,29 @@ internal object OceansSupabase {
     suspend fun pass(access: String): Long =
         send("/rest/v1/rpc/oceans_my_pass", access = access).jsonPrimitive.long
 
+    suspend fun readTaste(access: String): JsonElement =
+        send("/rest/v1/rpc/oceans_read_taste", access = access)
+
+    suspend fun saveTaste(access: String, artists: String, genres: String) {
+        send("/rest/v1/rpc/oceans_save_taste", "artist_json" to artists, "genre_json" to genres, access = access)
+    }
+
     private suspend fun verify(email: String, code: String, type: String): Session =
         send("/auth/v1/verify", "email" to email, "token" to code, "type" to type).session()
 
     private fun JsonElement.session(): Session {
         val data = jsonObject
         val user = data.getValue("user").jsonObject
+        val metadata = user["user_metadata"] as? JsonObject
+        fun field(key: String) = (metadata?.get(key) as? JsonPrimitive)?.contentOrNull
         return Session(
             data.getValue("access_token").jsonPrimitive.content,
             data.getValue("refresh_token").jsonPrimitive.content,
             user.getValue("email").jsonPrimitive.content,
             System.currentTimeMillis() + data.getValue("expires_in").jsonPrimitive.long * 1000,
+            user.getValue("id").jsonPrimitive.content,
+            field("full_name") ?: field("name"),
+            (field("avatar_url") ?: field("picture"))?.takeIf { it.startsWith("https://") },
         )
     }
 
