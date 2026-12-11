@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 /** where an export or import stands, progress is null while there's no number to show yet */
 sealed interface TransferStep {
@@ -48,7 +49,7 @@ class TransferViewModel @Inject constructor(
         .map { status ->
             when (status) {
                 TransferExportStatus.Idle -> TransferStep.Idle
-                is TransferExportStatus.Working -> TransferStep.Working(status.progress)
+                is TransferExportStatus.Working -> TransferStep.Working(status.progress?.asUiProgress())
                 TransferExportStatus.Done -> TransferStep.Done
                 is TransferExportStatus.Failed -> TransferStep.Failed(status.message)
             }
@@ -83,7 +84,7 @@ class TransferViewModel @Inject constructor(
         if (_import.value is TransferStep.Working) return
         _import.value = TransferStep.Working(0f)
         viewModelScope.launch {
-            importer.stage(source) { _import.value = TransferStep.Working(it) }
+            importer.stage(source) { _import.value = TransferStep.Working(it.asUiProgress()) }
                 .onSuccess {
                     _import.value = TransferStep.Done
                     // a beat on the finished page, so the restart doesn't look like a crash
@@ -108,3 +109,5 @@ class TransferViewModel @Inject constructor(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     }
 }
+
+private fun Float.asUiProgress(): Float = (coerceIn(0f, 1f) * 100).roundToInt() / 100f

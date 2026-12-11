@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -27,6 +28,7 @@ import com.mochyy.mochymusic.ui.screens.library.showConfirm
 import com.mochyy.mochymusic.viewmodels.TransferStep
 import com.mochyy.mochymusic.viewmodels.TransferViewModel
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private val ZipTypes = arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
 
@@ -48,26 +50,36 @@ internal fun TransferSection(viewModel: TransferViewModel = hiltViewModel()) {
         waitingForPermission?.let(viewModel::importFrom)
         waitingForPermission = null
     }
+    val importTitle = stringResource(R.string.storage_import_title)
+    val importMessage = stringResource(R.string.storage_import_message)
+    val importAction = stringResource(R.string.storage_import_action)
+    val context = LocalContext.current
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         checkError = null
         scope.launch {
             viewModel.check(uri)
                 .onSuccess { manifest ->
-                    if (viewModel.wantsAudioPermission(manifest)) {
-                        waitingForPermission = uri
-                        audioPermission.launch(TransferViewModel.AudioPermission)
-                    } else {
-                        viewModel.importFrom(uri)
+                    val summary = context.getString(
+                        R.string.oceans_restore_archive_preview, manifest.songs, manifest.playlists,
+                    )
+                    menuState.showConfirm(
+                        title = importTitle,
+                        message = "$summary\n\n$importMessage",
+                        action = importAction,
+                    ) {
+                        if (viewModel.wantsAudioPermission(manifest)) {
+                            waitingForPermission = uri
+                            audioPermission.launch(TransferViewModel.AudioPermission)
+                        } else {
+                            viewModel.importFrom(uri)
+                        }
                     }
                 }
                 .onFailure { checkError = it.message }
         }
     }
 
-    val importTitle = stringResource(R.string.storage_import_title)
-    val importMessage = stringResource(R.string.storage_import_message)
-    val importAction = stringResource(R.string.storage_import_action)
     Text(
         stringResource(R.string.storage_transfer_title),
         style = storageText(17f, FontWeight.SemiBold),
@@ -78,7 +90,7 @@ internal fun TransferSection(viewModel: TransferViewModel = hiltViewModel()) {
             label = stringResource(R.string.storage_export_user_data),
             // quiet until it's running, then it says how far along it is
             detail = when (val step = export) {
-                is TransferStep.Working -> step.progress?.let { stringResource(R.string.storage_transfer_exporting_percent, (it * 100).toInt()) }
+                is TransferStep.Working -> step.progress?.let { stringResource(R.string.storage_transfer_exporting_percent, (it * 100).roundToInt()) }
                     ?: stringResource(R.string.storage_transfer_exporting)
                 TransferStep.Done -> stringResource(R.string.storage_transfer_exported)
                 is TransferStep.Failed -> step.message
@@ -90,7 +102,7 @@ internal fun TransferSection(viewModel: TransferViewModel = hiltViewModel()) {
         StorageActionButton(
             label = stringResource(R.string.storage_import_user_data),
             detail = when (val step = import) {
-                is TransferStep.Working -> step.progress?.let { stringResource(R.string.storage_transfer_importing_percent, (it * 100).toInt()) }
+                is TransferStep.Working -> step.progress?.let { stringResource(R.string.storage_transfer_importing_percent, (it * 100).roundToInt()) }
                     ?: stringResource(R.string.storage_transfer_importing)
                 TransferStep.Done -> stringResource(R.string.storage_transfer_restarting)
                 is TransferStep.Failed -> step.message
@@ -99,10 +111,8 @@ internal fun TransferSection(viewModel: TransferViewModel = hiltViewModel()) {
             danger = true,
             enabled = export !is TransferStep.Working && import !is TransferStep.Working && import !is TransferStep.Done,
             onClick = {
-                menuState.showConfirm(title = importTitle, message = importMessage, action = importAction) {
-                    viewModel.clearImport()
-                    importPicker.launch(ZipTypes)
-                }
+                viewModel.clearImport()
+                importPicker.launch(ZipTypes)
             },
         )
     }

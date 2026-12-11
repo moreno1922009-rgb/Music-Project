@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="oceans_restore_archive_preview">Este respaldo indica %1$d canciones guardadas o favoritas y %2$d playlists.</string>
+</resources>

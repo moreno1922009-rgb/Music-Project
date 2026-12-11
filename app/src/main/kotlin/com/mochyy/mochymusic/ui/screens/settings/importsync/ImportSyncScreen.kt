@@ -28,6 +28,7 @@ import com.mochyy.mochymusic.ui.component.SettingsItem
 import com.mochyy.mochymusic.ui.component.SubSettingsScaffold
 import com.mochyy.mochymusic.ui.screens.devices.rememberDevicesLink
 import com.mochyy.mochymusic.ui.screens.devices.showDeviceIntegration
+import com.mochyy.mochymusic.ui.screens.settings.storage.TransferSection
 import com.mochyy.mochymusic.viewmodels.ImportSyncViewModel
 import java.time.LocalDate
 
@@ -161,6 +162,8 @@ fun ImportSyncScreen(
                 ),
             ),
         )
+        Spacer(Modifier.height(24.dp))
+        TransferSection()
     }
 
     exportMessage?.let { message ->
