@@ -18,3 +18,11 @@ The distributed `app-universal-foss-debug.apk` inspected for this migration has 
 The current debug workflow creates a new keystore per job. A new debug key cannot sign a compatible update just because it uses the same debug certificate name. Keep stable distribution signing separate from throwaway CI builds.
 
 The required-update UI should only be activated after the upgrade or recovery path is verified. The initial beta requires an existing distribution route to obtain a build containing the updater.
+
+## Recovery options found in the beta
+
+The Oceans settings page opens **Importar y sincronizar**. That screen exposes a Mochy CSV export, and its import providers screen accepts the corresponding file. The exporter includes liked songs and playlists with tracks in playlist order, including empty playlists. Its schema omits saved songs that are neither liked nor in a playlist, playlist descriptions and covers, and audio files. Local tracks can be matched by metadata rather than restored as the original file. Therefore CSV is a fallback for playlists and likes, not proof of a complete migration.
+
+The separate full-backup code archives the SQLite database and settings after requesting a checkpoint. Its restore routine replaces the destination database and settings. Validate the backup and restore on an isolated device or emulator with the distributed APK and a candidate build, and keep the original installation plus the backup until verification passes. Confirm whether the exact distributed build exposes the full-backup screen to Oceans users before choosing this route. Test a library-only track, a liked track, an empty playlist, a playlist with ordered tracks, and a local file.
+
+No matching-keystore candidate was found among the available workspace, library search, or GitHub Actions artifact names. This does not cover personal machines or private secret storage.
