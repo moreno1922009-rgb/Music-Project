@@ -1245,6 +1245,16 @@ interface DatabaseDao {
     @Query("SELECT songId FROM playlist_song_map WHERE playlistId = :playlistId")
     fun playlistSongIds(playlistId: String): Flow<List<String>>
 
+    @Transaction
+    @Query("SELECT * FROM song WHERE isLocal = 0 AND (inLibrary IS NOT NULL OR liked = 1 OR id IN (SELECT m.songId FROM playlist_song_map m JOIN playlist p ON m.playlistId = p.id WHERE (p.bookmarkedAt IS NOT NULL OR p.isLocal = 1) AND p.id NOT IN ('LP_LIKED', 'LP_DOWNLOADED'))) ORDER BY id")
+    fun oceansLibrarySongs(): List<Song>
+
+    @Query("SELECT * FROM playlist WHERE bookmarkedAt IS NOT NULL OR isLocal = 1 ORDER BY id")
+    fun oceansLibraryPlaylists(): List<PlaylistEntity>
+
+    @Query("SELECT * FROM playlist_song_map WHERE playlistId = :id ORDER BY position, playlist_song_map.id")
+    fun oceansPlaylistEntries(id: String): List<PlaylistSongMap>
+
     @Query("SELECT songId from playlist_song_map WHERE playlistId = :playlistId AND songId IN (:songIds)")
     fun playlistDuplicates(
         playlistId: String,

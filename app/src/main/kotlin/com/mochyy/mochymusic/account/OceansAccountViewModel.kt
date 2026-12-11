@@ -34,6 +34,33 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     var restoreFailed by mutableStateOf(false)
         private set
 
+    var librarySyncStatus by mutableStateOf<String?>(null)
+        private set
+
+    fun syncLibrary(database: com.mochyy.mochymusic.db.MusicDatabase) = perform {
+        val current = session ?: return@perform
+        librarySyncStatus = "Sincronizando biblioteca…"
+        try {
+            val active = if (current.expiresAt <= System.currentTimeMillis() + 30_000) {
+                OceansSupabase.refresh(current.refresh).also {
+                    storeEncrypted(file, it.refresh, domain)
+                    session = it
+                }
+            } else current
+            librarySyncStatus = when (OceansLibrarySync.sync(getApplication<Application>(), database, active)) {
+                OceansLibrarySync.Result.Saved -> "Biblioteca sincronizada"
+                OceansLibrarySync.Result.DifferentAccount ->
+                    "La biblioteca de este dispositivo está vinculada a otra Cuenta Oceans."
+                OceansLibrarySync.Result.Conflict ->
+                    "La biblioteca cambió en otro equipo. Puedes reintentar."
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            librarySyncStatus = "Sincronización pendiente. Tu biblioteca local se conserva."
+        }
+    }
+
     var tasteSyncStatus by mutableStateOf<String?>(null)
         private set
 
@@ -189,6 +216,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         restoreFailed = false
         number = null
         tasteSyncStatus = null
+        librarySyncStatus = null
         page = Page.SignIn
         if (previous != null) {
             try {

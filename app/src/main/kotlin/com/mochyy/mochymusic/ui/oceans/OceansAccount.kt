@@ -1,6 +1,7 @@
 package com.mochyy.mochymusic.ui.oceans
 
 import android.util.Patterns
+import com.mochyy.mochymusic.LocalDatabase
 import androidx.datastore.preferences.core.edit
 import com.mochyy.mochymusic.utils.dataStore
 import kotlinx.coroutines.launch
@@ -40,6 +41,24 @@ internal fun OceansAccount(
     if (!OceansSupabase.configured) return
     val prefs = androidx.compose.ui.platform.LocalContext.current.applicationContext.dataStore
     val scope = rememberCoroutineScope()
+    val database = LocalDatabase.current
+    var confirmLibrarySync by remember { mutableStateOf(false) }
+    if (confirmLibrarySync) {
+        AlertDialog(
+            onDismissRequest = { confirmLibrarySync = false },
+            title = { Text("Sincronizar mi biblioteca") },
+            text = { Text("Se combinarán tus canciones en línea, favoritos y playlists con esta Cuenta Oceans. Los archivos locales se conservan en este dispositivo.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLibrarySync = false
+                    vm.syncLibrary(database)
+                }) { Text("Sincronizar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLibrarySync = false }) { Text("Cancelar") }
+            },
+        )
+    }
     fun enter() {
         if (firstLaunch) scope.launch {
             prefs.edit { it[OceansWelcomeSeenKey] = true }
@@ -95,6 +114,10 @@ internal fun OceansAccount(
                 if (vm.signedIn) {
                     OceanRow("Sincronización musical", vm.tasteSyncStatus ?: "Sincroniza tus artistas y géneros con la nube.")
                     TextButton(onClick = vm::syncTaste, enabled = !vm.busy) { Text("Sincronizar ahora") }
+                }
+                OceanRow("Biblioteca de cuenta", vm.librarySyncStatus ?: "Combina tu biblioteca local con la de tu cuenta.")
+                TextButton(onClick = { confirmLibrarySync = true }, enabled = !vm.busy) {
+                    Text("Sincronizar biblioteca")
                 }
                 val number = vm.number
                 if (number != null) {

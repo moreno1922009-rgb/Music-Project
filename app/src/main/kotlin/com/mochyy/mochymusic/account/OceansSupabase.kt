@@ -82,6 +82,22 @@ internal object OceansSupabase {
         send("/rest/v1/rpc/oceans_save_taste", "artist_json" to artists, "genre_json" to genres, access = access)
     }
 
+    suspend fun readLibrary(access: String): JsonObject =
+        send("/rest/v1/rpc/oceans_read_library", access = access).jsonObject
+
+    suspend fun saveLibrary(access: String, revision: Long, library: JsonObject): Boolean {
+        val body = buildJsonObject {
+            put("expected_revision", revision)
+            put("library_json", library)
+        }
+        val response = sendJson("/rest/v1/rpc/oceans_save_library", body, access).jsonObject
+        return when (response.getValue("status").jsonPrimitive.content) {
+            "saved" -> true
+            "conflict" -> false
+            else -> error("Unexpected library response")
+        }
+    }
+
     private suspend fun verify(email: String, code: String, type: String): Session =
         send("/auth/v1/verify", "email" to email, "token" to code, "type" to type).session()
 
@@ -106,9 +122,20 @@ internal object OceansSupabase {
         vararg fields: Pair<String, String>,
         access: String? = null,
         method: HttpMethod = HttpMethod.Post,
+    ): JsonElement = sendJson(
+        path,
+        buildJsonObject { fields.forEach { (key, value) -> put(key, value) } },
+        access,
+        method,
+    )
+
+    private suspend fun sendJson(
+        path: String,
+        body: JsonObject,
+        access: String?,
+        method: HttpMethod = HttpMethod.Post,
     ): JsonElement {
         check(configured)
-        val body = buildJsonObject { fields.forEach { (key, value) -> put(key, value) } }
         val response = client.request(project + path) {
             this.method = method
             header("apikey", BuildConfig.OCEANS_SUPABASE_PUBLISHABLE_KEY)
