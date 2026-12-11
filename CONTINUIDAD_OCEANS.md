@@ -1,0 +1,38 @@
+# Continuidad Oceans 0.6.0 — candidato de verificación
+
+Estado: desarrollo, no distribución oficial. No publicar ni activar avisos obligatorios hasta validar con el equipo.
+
+## Revisiones
+- Base beta distribuida: 5f45cff08408c9b54a458dba22d98988de0f3af6.
+- Trabajo recuperado: 97e0aa1a82ab184f7aec3ddc3e24253a05d382db (22 commits sobre la base).
+- Rama de verificación: oceans/v0.6.0. El SHA candidato y los resultados se identifican en Actions de esa rama; no se declara probado este cambio todavía.
+- Último registro anterior: https://github.com/moreno1922009-rgb/Music-Project/actions/runs/48892737101. Compilaciones universal y ARM64 completadas, prueba de Android bloqueada por AVD inexistente, firma oficial omitida.
+
+## Compilación
+JDK 21, Gradle Wrapper del repositorio, SDK Android 37, NDK 27.0.12077973, CMake 3.22.1. Ver workflow .github/workflows/build.yml para preparación del runner y resolución Hilt.
+- Control beta: checkout de la base y `./gradlew :app:assembleUniversalFossDebug`.
+- Candidato: `./gradlew :app:assembleUniversalFossDebug :app:assembleArm64FossDebug --no-configuration-cache --console=plain`.
+- Prueba de combinación: `./gradlew :app:testArm64FossDebugUnitTest --tests com.mochyy.mochymusic.account.OceansLibrarySnapshotTest`.
+- CI compila las dos variantes, comprueba paquete, ABI, versión y huella, y prueba migración con emulador API 34. Los logs se guardan como artefactos.
+- Beta: versionName 0.4.0-beta.2, versionCode 77, paquete app.oceans.music.next.debug. Candidato: 0.6.0, 78; debug conserva .debug, release usa app.oceans.music.next, fast usa .fast.
+
+## Backend y OAuth
+Configurar variable de repositorio OCEANS_SUPABASE_URL y secreto OCEANS_SUPABASE_PUBLISHABLE_KEY juntos; sin ambos, las compilaciones de prueba operan en modo invitado. No se cambian proyectos, cuentas ni datos remotos desde CI. El propietario debe confirmar el proyecto usado por la beta y autorizar acceso al equipo. Aplicar las migraciones de supabase/migrations solo tras revisar el entorno y respaldarlo. No usar claves de servicio en el cliente.
+Verificar Google proveedor, Site URL y redirect allowlist: app.oceans.music.next.debug://auth/callback y app.oceans.music.next://auth/callback (y recovery cuando corresponda); variantes fast solo si se autorizan. Validar inicio, cancelación, retorno, sesión, Pase, dos cuentas y dos instalaciones. Pendiente acceso autorizado y pruebas reales.
+
+## Firma y migración
+Huellas públicas reportadas, pendientes de cotejar con los APK reales:
+- Beta entregada: f4893c3867bc475f8d8da6e5b4f8e9cd66c9ea964cdd818332d70b0713eea701.
+- Beta Actions: 767d97678dc89ff19b95c9eede9d4deaa88389165226b0855a477f44f5db08.
+Configurar OCEANS_KEYSTORE_BASE64, STORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD mediante secretos autorizados. Una misma firma CI para beta reconstruida y candidato solo prueba compatibilidad del esquema, no actualización del APK distribuido. Para actualización real comprobar firma, mismo paquete y versionCode superior con APK entregado. Release sin sufijo requiere transferencia desde .debug. Exportar ZIP fuera de la app, instalar por separado, importar y verificar antes de retirar la beta. No desinstalar ni limpiar datos reales durante pruebas. Revisar pistas locales, portadas y descargas por separado. Ver docs/oceans-beta-library-migration.md.
+Datos: Room/SQLite, DataStore, archivos locales, preferencias remotas y snapshots de biblioteca; revisar compatibilidad y aislamiento antes de activar sincronización en producción.
+
+## Pruebas pendientes
+- CI del candidato, migración instrumentada y restauración tras reinicios.
+- APK distribuido auténtico, actualización o transferencia, instalación limpia.
+- Google y biblioteca real, estilos Clásico/Karaoke/Cine/Ola, intro en frío, búsqueda, reproducción, biblioteca, playlists, ajustes y minirreproductor en teléfono/tablet; comparar capturas.
+- Verificar que ningún aviso de actualización obligue a migrar antes de validar.
+- Registrar SHA del APK, huella, evidencia y resultados reales.
+
+## Publicación
+Solo con aprobación del equipo y pruebas completas: construir ARM64 y universal firmados desde la revisión validada, verificar certificados, package ID y SHA-256; etiqueta v0.6.0, Release y fila de descargas según esquema existente. Enlazar código y este documento. No alterar main ni ramas anteriores durante verificación.
