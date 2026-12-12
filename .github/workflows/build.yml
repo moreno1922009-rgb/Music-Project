@@ -4,6 +4,10 @@ on:
   push:
     branches: [oceans/v0.6.0]
 
+concurrency:
+  group: oceans-verification-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -35,6 +39,7 @@ jobs:
       OCEANS_SUPABASE_URL: ''
       OCEANS_SUPABASE_PUBLISHABLE_KEY: ''
     strategy:
+      max-parallel: 1
       fail-fast: false
       matrix:
         include:
@@ -215,7 +220,7 @@ jobs:
           if-no-files-found: ignore
 
   signed:
-    name: Signed Oceans candidate
+    name: Signed Oceans test candidate
     needs: [signing, builds]
     if: needs.signing.outputs.ready == 'true'
     runs-on: ubuntu-latest
@@ -309,7 +314,7 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > SOURCE-COMMIT.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Oceans-v0.6.0-signed
+          name: Oceans-v0.6.0-signed-TEST-ONLY
           path: verified/
           if-no-files-found: error
           compression-level: 0
