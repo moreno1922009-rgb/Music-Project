@@ -65,3 +65,6 @@ Se mejora la leyenda para evitar comprimir el texto en teléfono, se aclaran las
 
 ## Cambio rápido de pista
 La pantalla de letras descarta resultados de Room cuyo ID no coincide con la pista actual y restablece seguimiento e inmersión al cambiar canción. La sincronización de letras de video también descarta pares de IDs distintos. Pendiente validar salto rápido de canción, letra ausente y reproducción continua en APK. Commit sin CI por petición del equipo.
+
+## Revisión OAuth (sin CI)
+Se confirma por revisión estática que el retorno usa APPLICATION_ID y coincide con el filtro del manifiesto para auth/callback y auth/recovery. Un retorno Google sin código o sin verificador elimina el intento pendiente y ofrece un mensaje de reintento. No se modifica la sesión existente, Supabase ni las credenciales. Pendiente validar inicio, cancelación, retorno y persistencia en el APK firmado. Commit con [skip ci].

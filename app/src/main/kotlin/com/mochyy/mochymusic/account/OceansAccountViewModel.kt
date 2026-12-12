@@ -178,7 +178,8 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         if (signedIn || restoreFailed) return@perform
         val verifier = readEncrypted(googleVerifierFile, "$domain:google")
         if (code.isBlank() || verifier == null) {
-            notice = "No se pudo completar el acceso con Google. Inténtalo de nuevo."
+            withContext(Dispatchers.IO) { googleVerifierFile.delete() }
+            notice = "No se completó el acceso con Google. Si cancelaste, puedes volver a intentarlo desde Oceans."
             return@perform
         }
         val active = OceansSupabase.exchangePkce(code, verifier)
