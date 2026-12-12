@@ -71,3 +71,6 @@ Se confirma por revisión estática que el retorno usa APPLICATION_ID y coincide
 
 ## Pruebas SQL aisladas
 Se añade `supabase/tests/oceans_integration.sql` para ejecutar con psql en un proyecto de pruebas que tenga ambas migraciones y dos usuarios ficticios limpios: `psql -X -v ON_ERROR_STOP=1 -v user_a=UUID_A -v user_b=UUID_B -f supabase/tests/oceans_integration.sql`. Comprueba permisos, revisiones, conflicto, datos inválidos, aislamiento y confirmación de transferencia. La transacción termina en rollback. No ejecutar en producción. El script aún no se ha ejecutado contra PostgreSQL/Supabase; no representa una prueba superada. Commit sin CI.
+
+## Cierre de preparación
+Panel tablet muestra hasta tres dispositivos reales de la cuenta cuando existen, con envío y estado; el diálogo de dispositivos sigue disponible. Se añade `PRUEBAS_ACEPTACION_OCEANS.md` con condiciones de aceptación y separación entre código preparado y resultados observados. El entorno de esta revisión no tiene PostgreSQL ni Docker para ejecutar las migraciones de forma aislada. Sin CI nuevo ni cambios en Supabase.

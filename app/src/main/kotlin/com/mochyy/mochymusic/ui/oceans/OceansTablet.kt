@@ -173,10 +173,21 @@ internal fun OceansLyrics(bottomInset: Dp, onExpand: () -> Unit) {
                                 DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
                                     if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", player::toggleLike)
                             }
+                            val handoff = LocalOceansHandoff.current
                             Surface(shape = RoundedCornerShape(18.dp), color = OceanPanel) {
                                 Column(Modifier.fillMaxWidth().padding(8.dp)) {
                                     OceanRow("Dispositivos", "Conectar o controlar reproducción",
                                         icon = R.drawable.speaker_apple, onClick = { sheets.showDeviceIntegration(devices) })
+                                    if (handoff != null) {
+                                        handoff.devices.take(3).forEach { device ->
+                                            TextButton(onClick = { handoff.send(device) },
+                                                enabled = !handoff.sending,
+                                                modifier = Modifier.fillMaxWidth()) {
+                                                Text(device.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                        handoff.status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                    }
                                 }
                             }
                             TextButton(onClick = onExpand) { Text("Abrir reproductor") }
