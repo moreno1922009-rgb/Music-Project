@@ -134,6 +134,7 @@ internal class OceansHandoff(
                     if (pending != null) put("sent_request", pending.id)
                 })
                 val poll = json.decodeFromJsonElement(Poll.serializer(), response)
+                if (account.userId != accountId) return
                 devices = poll.devices
                 if (pending != null && poll.accepted) {
                     if (connection.player.currentMediaItem?.mediaId == pending.mediaId) connection.player.pause()
@@ -157,6 +158,7 @@ internal class OceansHandoff(
     }
 
     private suspend fun receive(access: String, incoming: Incoming) {
+        if (account.userId != accountId) return
         val track = incoming.track
         if (playedRequest != incoming.id) {
             val metadata = MediaMetadata(
@@ -168,15 +170,17 @@ internal class OceansHandoff(
         }
         if (readyToAcknowledge != incoming.id) {
             val playbackReady = withTimeoutOrNull(15_000) {
-                while (connection.player.currentMediaItem?.mediaId != track.id ||
+                while (account.userId == accountId && (
+                    connection.player.currentMediaItem?.mediaId != track.id ||
                     !connection.player.isPlaying ||
                     abs(connection.player.currentPosition - incoming.positionMs) > 5_000
-                ) delay(150)
-                true
+                )) delay(150)
+                account.userId == accountId
             } ?: false
             if (!playbackReady) return
             readyToAcknowledge = incoming.id
         }
+        if (account.userId != accountId) return
         OceansSupabase.playbackRpc("ack", access, buildJsonObject {
             put("device", deviceId)
             put("request_id", incoming.id)

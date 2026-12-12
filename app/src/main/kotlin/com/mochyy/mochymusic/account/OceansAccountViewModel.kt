@@ -182,8 +182,11 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
             notice = "No se completó el acceso con Google. Si cancelaste, puedes volver a intentarlo desde Oceans."
             return@perform
         }
-        val active = OceansSupabase.exchangePkce(code, verifier)
-        withContext(Dispatchers.IO) { googleVerifierFile.delete() }
+        val active = try {
+            OceansSupabase.exchangePkce(code, verifier)
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { googleVerifierFile.delete() }
+        }
         openSession(active)
     }
 
