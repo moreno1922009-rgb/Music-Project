@@ -59,7 +59,7 @@ jobs:
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: true
+          cache-disabled: false
       - name: Use the installed SDK command line tools
         run: |
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -116,7 +116,15 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a tasks <<< "$BUILD_TASKS"
-          if ./gradlew "${tasks[@]}" -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary > "$RUNNER_TEMP/oceans-gradle.log" 2>&1; then
+          for attempt in 1 2 3; do
+            if ./gradlew "${tasks[@]}" -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary > "$RUNNER_TEMP/oceans-gradle.log" 2>&1; then
+              break
+            fi
+            if ! grep -Eq "status code 429|Too Many Requests|status code 503|Read timed out|Connection reset" "$RUNNER_TEMP/oceans-gradle.log" || [[ "$attempt" == 3 ]]; then break; fi
+            echo "::warning::Transient dependency download failure; retry $attempt"
+            sleep "$((attempt * 30))"
+          done
+          if grep -q "BUILD SUCCESSFUL" "$RUNNER_TEMP/oceans-gradle.log"; then
             tail -n 30 "$RUNNER_TEMP/oceans-gradle.log"
           else
             grep -m 40 -E '^e: |^FAILURE:|^\* What went wrong:|^> |Caused by:|No space left|OutOfMemory' "$RUNNER_TEMP/oceans-gradle.log" || true
@@ -235,7 +243,7 @@ jobs:
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: true
+          cache-disabled: false
       - name: Use the installed SDK command line tools
         run: |
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
