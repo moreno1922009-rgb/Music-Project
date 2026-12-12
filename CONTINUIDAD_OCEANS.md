@@ -47,3 +47,6 @@ La animación de arranque pasa de 1320 a 2400 ms, impacto a 600 ms (25% del reco
 
 ## Letras
 Se explica en personalización qué ofrece cada estilo y la limitación del karaoke sin tiempos por palabra. Ola elimina la transición de desplazamiento al desactivar animaciones; Cine conserva su línea activa a escala normal. Pendiente prueba visual con LRC por línea, letras por palabra y letras no sincronizadas.
+
+## Adaptación de interfaz
+La barra lateral limita el texto largo con elipsis; el dock ancho reduce controles secundarios si el espacio efectivo es inferior a 680 dp, manteniendo título y transporte principal. Se conservan los controles completos en anchos mayores. Pendiente verificar capturas y accesibilidad en teléfono/tablet, rotación y ventanas divididas.

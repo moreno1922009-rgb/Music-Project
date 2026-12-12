@@ -62,7 +62,8 @@ internal fun OceansRail(
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
             Image(painterResource(R.drawable.oceans_launcher), contentDescription = null, modifier = Modifier.size(40.dp))
-            Text(stringResource(R.string.oceans_app_name), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.oceans_app_name), style = MaterialTheme.typography.titleMedium,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         screens.forEach { screen ->
             if (screen == Screens.Settings) {
@@ -97,7 +98,8 @@ private fun OceansRailLink(label: String, icon: Int, selected: Boolean, onClick:
     ) {
         val tint = if (selected) OceanCyan else MaterialTheme.colorScheme.onSurface
         Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(18.dp).graphicsLayer { scaleX = scale; scaleY = scale })
-        Text(label, color = tint, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
+        Text(label, color = tint, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 8.dp))
     }
 }
 

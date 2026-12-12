@@ -76,12 +76,14 @@ internal fun OceansDock(
             val track by player.uiState.trackInfo.collectAsState()
             val transport by player.uiState.transportState.collectAsState()
             if (!wide) OceansWaveProgress(player, track.mediaId)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val fullControls = wide && maxWidth >= 680.dp
             Row(
                 Modifier.fillMaxWidth().height(if (wide) 76.dp else 56.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DockTrack(track, onExpand, Modifier.weight(1f))
-                if (wide) {
+                if (fullControls) {
                     DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
                         if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", player::toggleLike,
                         tint = if (track.liked) OceanCyan else Color.White)
@@ -90,10 +92,10 @@ internal fun OceansDock(
                     OceansWaveProgress(player, track.mediaId, Modifier.weight(1.4f))
                     Text(makeTimeString(progress.duration.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
                 }
-                if (wide) DockButton(R.drawable.shuffle, "Aleatorio", {
+                if (fullControls) DockButton(R.drawable.shuffle, "Aleatorio", {
                     player.player.shuffleModeEnabled = !transport.shuffleModeEnabled
                 }, tint = if (transport.shuffleModeEnabled) OceanCyan else Color.White)
-                if (wide || showPrevious) DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious,
+                if (fullControls || showPrevious) DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious,
                     enabled = transport.canSkipPrevious)
                 DockPlayPause(transport, player::togglePlayPause)
                 DockButton(R.drawable.skip_next, "Siguiente", player::seekToNext, enabled = transport.canSkipNext)
@@ -109,6 +111,7 @@ internal fun OceansDock(
                     },
                     tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) Color.White else OceanCyan,
                 )
+            }
             }
         }
             if (!wide && screens.isNotEmpty()) {
