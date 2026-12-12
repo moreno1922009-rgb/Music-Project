@@ -151,10 +151,13 @@ private fun OverallCard(drive: DriveUsage?) {
             Spacer(Modifier.width(16.dp))
             LegendSwatch(OthersGrey)
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.storage_legend_yours), style = storageText(16f, FontWeight.SemiBold), modifier = Modifier.weight(1f), maxLines = 1)
-            if (drive != null) {
-                Text(stringResource(R.string.storage_free, formatSize(drive.free)), style = storageText(12f, FontWeight.Medium, StorageMuted, 0f))
-            }
+            Text(stringResource(R.string.storage_legend_yours), style = storageText(16f, FontWeight.SemiBold), modifier = Modifier.weight(1f), maxLines = 2)
+        }
+        if (drive != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.storage_free, formatSize(drive.free)),
+                style = storageText(12f, FontWeight.Medium, StorageMuted, 0f),
+                modifier = Modifier.align(Alignment.End))
         }
     }
 }

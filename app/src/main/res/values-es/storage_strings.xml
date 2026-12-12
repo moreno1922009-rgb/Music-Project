@@ -6,9 +6,9 @@
     <string name="storage_legend_yours">Tu almacenamiento</string>
     <string name="storage_free">%1$s libre</string>
     <string name="storage_measuring">Calculando cuánto espacio ocupa Oceans…</string>
-    <string name="storage_uses">Oceans usa %1$s de tu almacenamiento (%2$s), dividido en</string>
-    <string name="storage_uses_drives">Oceans usa %1$s en %2$d unidades, dividido en</string>
-    <string name="storage_breakdown_title">Uso de datos de la app Oceans</string>
+    <string name="storage_uses">Oceans ocupa %1$s de tu almacenamiento (%2$s).</string>
+    <string name="storage_uses_drives">Oceans ocupa %1$s en %2$d unidades.</string>
+    <string name="storage_breakdown_title">Desglose del almacenamiento</string>
     <string name="storage_legend_cache">Caché</string>
     <string name="storage_legend_downloads">Música descargada y local</string>
     <string name="storage_legend_database">Base de datos</string>
@@ -70,7 +70,7 @@
     <string name="storage_place_move_action">Mover y reiniciar</string>
 
     <string name="storage_export_sheet_title">Exportar canciones descargadas</string>
-    <string name="storage_export_note">Se copiarán en la carpeta mochy-preserve en la ubicación que elijas.</string>
+    <string name="storage_export_note">Se copiarán en la carpeta de exportación (mochy-preserve) de la ubicación que elijas. Las descargas originales se conservan.</string>
     <string name="storage_export_layout_playlists">Música y listas de reproducción</string>
     <string name="storage_export_layout_playlists_detail">Una carpeta por cada lista y canciones preferidas, el resto va a Música</string>
     <string name="storage_export_layout_albums">Álbumes</string>
@@ -92,17 +92,17 @@
         <item quantity="other">%d canciones no estaban descargadas completamente, por lo que se omitieron</item>
     </plurals>
 
-    <string name="storage_transfer_title">¿Cambias de teléfono? Llévate todo contigo</string>
+    <string name="storage_transfer_title">Copia de seguridad y transferencia</string>
     <string name="storage_export_user_data">Exportar datos de usuario</string>
     <string name="storage_import_user_data">Importar datos de usuario</string>
     <string name="storage_transfer_exporting">Exportando…</string>
     <string name="storage_transfer_exporting_percent">Exportando… %1$d%%</string>
-    <string name="storage_transfer_exported">¡Exportado! Importa el .zip en Oceans en el nuevo teléfono</string>
+    <string name="storage_transfer_exported">Exportación completada. Conserva el ZIP e impórtalo en la otra instalación de Oceans.</string>
     <string name="storage_transfer_importing">Importando…</string>
     <string name="storage_transfer_importing_percent">Importando… %1$d%%, Oceans se reiniciará al terminar</string>
     <string name="storage_transfer_restarting">¡Listo! Reiniciando…</string>
     <string name="storage_import_title">¿Reemplazar tu biblioteca?</string>
-    <string name="storage_import_message">Todo en Oceans se reemplazará con los datos de la exportación (biblioteca, historial, descargas y ajustes). Oceans se reiniciará al finalizar.</string>
+    <string name="storage_import_message">La importación reemplaza la biblioteca, el historial y los ajustes incluidos en el ZIP. Conserva una copia de tus datos actuales antes de continuar. Los archivos de música locales requieren su propio respaldo. Oceans se reiniciará al finalizar.</string>
     <string name="storage_import_action">Elegir el .zip</string>
     <string name="storage_locations_title">Ubicación y exportación</string>
     <string name="storage_clear_canvas_gifs">Borrar GIF de Canvas</string>

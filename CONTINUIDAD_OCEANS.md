@@ -59,3 +59,6 @@ La configuración de secretos y variables fue completada por el equipo. El certi
 
 ## Interfaz: cambios sin ejecución de CI
 Se añade panel tablet Ahora suena con portada real, controles, progreso, dispositivos y acceso a letras; encabezado e icono de búsqueda, acción Nueva playlist visible desde cualquier pestaña de biblioteca, cuadrícula adaptable, formulario con ancho acotado, logo en ajustes y portada mayor en dock. Commit con [skip ci] por petición del equipo para no cancelar la compilación firmada anterior. Estos cambios aún no están compilados ni comparados visualmente en un dispositivo. No se modifican datos ni backend.
+
+## Almacenamiento y transferencia (sin CI)
+Se mejora la leyenda para evitar comprimir el texto en teléfono, se aclaran las advertencias de importación y la conservación del ZIP, y se conserva el nombre real de la carpeta de exportación por compatibilidad. Cambios de presentación, no del formato del respaldo. Pendiente verificar en APK. Commit omitido en CI por petición del equipo.
