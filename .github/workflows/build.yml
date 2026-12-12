@@ -315,7 +315,11 @@ jobs:
             fi
             "$signer" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/$arch.txt" 2>&1 || { cat "$RUNNER_TEMP/$arch.txt"; echo "::error::APK signature verification failed for $arch"; exit 1; }
             cat "$RUNNER_TEMP/$arch.txt"
-            actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/$arch.txt" | tr '[:upper:]' '[:lower:]')
+            # Newer apksigner versions label certificates by signature scheme.
+            # Require exactly one signer, and require every reported scheme to use the pinned certificate.
+            signer_count=$(awk '/^Number of signers:[[:space:]]*/ {print $NF}' "$RUNNER_TEMP/$arch.txt")
+            [[ "$signer_count" == 1 ]] || { echo "::error::Expected exactly one APK signer for $arch"; exit 1; }
+            actual=$(awk '/^(Signer #[0-9]+|V[0-9]+([.][0-9]+)? Signer( #[0-9]+)?):?[[:space:]]+certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/$arch.txt" | tr '[:upper:]' '[:lower:]' | sort -u)
             [[ "$actual" == "$expected" ]] || { echo "::error::Expected exactly one matching APK signer for $arch"; exit 1; }
             if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/$arch.txt"; then echo "::error::Unexpected debug signing certificate"; exit 1; fi
             "$(dirname "$signer")/aapt" dump badging "$apk" > "$RUNNER_TEMP/$arch.badging"
