@@ -788,7 +788,7 @@ fun LyricsScreen(
                                 )
                                 val waveOffset by androidx.compose.animation.core.animateFloatAsState(
                                     if (wave && oceansLyricsMotion && state == LyricsLineState.UPCOMING) 22f else 0f,
-                                    animationSpec = androidx.compose.animation.core.tween(410),
+                                    animationSpec = androidx.compose.animation.core.tween(if (oceansLyricsMotion) 410 else 0),
                                     label = "oceans-wave-line",
                                 )
                                 // any alignment grows from the card: a centred or right-aligned line measures where its words start

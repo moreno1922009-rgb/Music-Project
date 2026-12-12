@@ -114,6 +114,16 @@ internal fun OceansPersonalization(nav: NavController) {
                 }
             }
             OceanSection("Estilo de letras")
+            androidx.compose.material3.Text(
+                when (lyricsStyle) {
+                    OceansLyricStyle.Classic -> "Presentación tradicional de la letra."
+                    OceansLyricStyle.Karaoke -> "Resalta palabras en cian cuando la fuente incluye tiempos por palabra; si no, resalta la línea."
+                    OceansLyricStyle.Cinema -> "Centra la línea sincronizada y atenúa las demás."
+                    OceansLyricStyle.Wave -> "Desplaza suavemente las líneas próximas cuando las animaciones están activadas."
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            )
             OceansLyricStyle.entries.forEach { style ->
                 OceanRow(style.label, onClick = { setLyricsStyle(style) }) {
                     RadioButton(selected = lyricsStyle == style, onClick = { setLyricsStyle(style) })

@@ -262,8 +262,9 @@ fun LyricsGlowLine(
     oceanStyle: com.mochyy.mochymusic.ui.oceans.OceansLyricStyle = com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Classic,
 ) {
     val wordMotion = motionStyle.risesWords
+    val cinema = oceanStyle == com.mochyy.mochymusic.ui.oceans.OceansLyricStyle.Cinema
     val targetAlpha = restingAlphaOf(state)
-    val targetScale = restingScaleOf(state)
+    val targetScale = if (cinema && state == LyricsLineState.ACTIVE) 1f else restingScaleOf(state)
 
     // every ease below starts only when its target changes and stays as State<Float> so animations
     // invalidate draw/graphicsLayer without recomposing the entire lyric row at 60-120 Hz

@@ -44,3 +44,6 @@ La ejecución 48904106275 falló en Universal al resolver el marcador del plugin
 
 ## Ajuste de introducción Oceans
 La animación de arranque pasa de 1320 a 2400 ms, impacto a 600 ms (25% del recorrido), marca y texto permanecen visibles hasta la transición final de 320 ms. La capa consume toques mientras cubre la navegación y espera los recursos esenciales con límite de 2500 ms. Se conserva la preferencia de animaciones y el sonido existente. Requiere prueba visual y auditiva en teléfono/tablet; no se declara validada.
+
+## Letras
+Se explica en personalización qué ofrece cada estilo y la limitación del karaoke sin tiempos por palabra. Ola elimina la transición de desplazamiento al desactivar animaciones; Cine conserva su línea activa a escala normal. Pendiente prueba visual con LRC por línea, letras por palabra y letras no sincronizadas.
