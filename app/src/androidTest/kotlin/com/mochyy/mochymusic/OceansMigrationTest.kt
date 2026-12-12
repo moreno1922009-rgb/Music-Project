@@ -24,8 +24,11 @@ class OceansMigrationTest {
 
     @Before fun isolated() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("disposable") == "yes")
-        check(BuildConfig.OCEANS_SUPABASE_URL.isNotEmpty())
-        check(BuildConfig.OCEANS_SUPABASE_PUBLISHABLE_KEY.startsWith("sb_publishable_"))
+        // Local ZIP and Room migration tests must never depend on a live account.
+        check(BuildConfig.OCEANS_SUPABASE_URL.isEmpty() &&
+            BuildConfig.OCEANS_SUPABASE_PUBLISHABLE_KEY.isEmpty()) {
+            "Migration test requires an isolated guest build, not a live backend"
+        }
     }
 
     @Test fun exportLibrary() = runBlocking {

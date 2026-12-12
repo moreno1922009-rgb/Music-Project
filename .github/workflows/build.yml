@@ -31,6 +31,9 @@ jobs:
     name: Build Oceans CI for ${{ matrix.abi }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    env:
+      OCEANS_SUPABASE_URL: ''
+      OCEANS_SUPABASE_PUBLISHABLE_KEY: ''
     strategy:
       fail-fast: false
       matrix:
@@ -122,6 +125,13 @@ jobs:
           "$aapt" dump badging "$apk" | grep -F "package: name='app.oceans.music.next.debug' versionCode='78' versionName='0.6.0'"
           test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/[^/]+\/[^/]+\.so$/ {print $2}' | sort -u | paste -sd,)" = "$EXPECTED_ABIS"
           sha256sum "$apk"
+      - name: Upload guest debug APK for device testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: Oceans-v0.6.0-guest-debug-${{ matrix.abi }}
+          path: app/build/outputs/apk/**/*-foss-debug.apk
+          if-no-files-found: error
+          compression-level: 0
       - name: Run the included library snapshot tests
         if: matrix.abi == 'arm64'
         shell: bash
@@ -171,7 +181,7 @@ jobs:
           adb install -t "$(find beta-source/app/build/outputs/apk -iname '*-androidtest.apk' -print -quit)"
           pkg=app.oceans.music.next.debug
           phase() {
-            timeout 150 adb shell am instrument -w -e disposable yes -e class "com.mochyy.mochymusic.OceansMigrationTest#$1" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/test.log"
+            timeout 150 adb shell am instrument -w -e disposable yes -e class "com.mochyy.mochymusic.OceansMigrationTest#$1" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee -a "$RUNNER_TEMP/test.log"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/test.log"
             adb shell am force-stop "$pkg"
           }
