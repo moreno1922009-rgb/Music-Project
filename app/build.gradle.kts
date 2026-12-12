@@ -29,8 +29,8 @@ extensions.configure<ApplicationExtension> {
         applicationId = "app.oceans.music.next"
         minSdk = 24
         targetSdk = 37
-        versionCode = 78
-        versionName = "0.6.0"
+        versionCode = 79
+        versionName = "0.7.0-preview.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -269,7 +269,7 @@ extensions.configure<ApplicationExtension> {
             signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
         }
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = if (System.getenv("OCEANS_TABLET_PREVIEW") == "true") ".preview07" else ".debug"
             isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
         }

@@ -3,9 +3,12 @@
 package com.mochyy.mochymusic.ui.screens.devices
 
 import android.text.format.DateUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.mochyy.mochymusic.link.LocalNetworkAccess
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -21,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Notifications
@@ -31,18 +33,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +54,16 @@ import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
 import com.mochyy.mochymusic.ui.component.PopupSheetHandle
 import com.mochyy.mochymusic.ui.component.PopupSheetState
 import com.mochyy.mochymusic.ui.oceans.LocalOceansHandoff
-import com.mochyy.mochymusic.ui.player.menu.MenuRowSurface
+import com.mochyy.mochymusic.ui.oceans.OceanPanel
+import com.mochyy.mochymusic.ui.oceans.OceanCyan
+import com.mochyy.mochymusic.ui.oceans.OceanWave
+import com.mochyy.mochymusic.ui.oceans.oceansNavigationMillis
+import com.mochyy.mochymusic.LocalPlayerConnection
+import com.mochyy.mochymusic.playback.audio.AudioOutputs
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import kotlinx.coroutines.delay
 import com.mochyy.mochymusic.ui.component.sheetHandleRoom
@@ -93,8 +100,15 @@ private fun ColumnScope.DeviceIntegrationContent(link: DevicesLink) {
     val notify by link.host.notifyShown.collectAsState()
     val menuShown by link.host.menuShown.collectAsState()
     var stays by remember { mutableStateOf(link.host.staysReachable) }
-    // pairing and finding devices both need the wi-fi, which android 17 asks about first
-    com.mochyy.mochymusic.link.AskForLocalNetwork(onGranted = { link.host.advertiseAgain() })
+    val context = LocalContext.current
+    var denied by remember { mutableStateOf(false) }
+    val pairingPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        denied = !granted
+        if (granted) {
+            link.host.advertiseAgain()
+            sheets.showAddDevice(link)
+        }
+    }
     // a device drops to "not around" on its own, so the list looks at the clock now and then
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -107,31 +121,36 @@ private fun ColumnScope.DeviceIntegrationContent(link: DevicesLink) {
     val around = remember(live, now) { link.host.liveDevices(now).associateBy { it.id } }
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = sheetHandleRoom())) {
-        SheetTitle(stringResource(R.string.devices_title))
-        Spacer(Modifier.height(14.dp))
-        HeroCard()
-        Spacer(Modifier.height(22.dp))
-
-        LocalOceansHandoff.current?.let { handoff ->
-            GroupLabel("Equipos de tu Cuenta Oceans")
-            Spacer(Modifier.height(10.dp))
-            Text(handoff.status ?: if (handoff.devices.isEmpty()) {
-                "Abre Oceans en otro equipo con la misma cuenta para transferir la canción actual."
-            } else {
-                "Elige un equipo para continuar allí la canción y su posición."
-            }, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = Muted)
+        SheetTitle("Dispositivos")
+        LocalAudioRoutes()
+        Spacer(Modifier.height(18.dp))
+        GroupLabel("Continuar en otro equipo")
+        val handoff = LocalOceansHandoff.current
+        Text(
+            when {
+                handoff == null -> "Inicia sesión y abre Oceans en los dos equipos con la misma cuenta."
+                handoff.status != null -> handoff.status.orEmpty()
+                handoff.devices.isEmpty() -> "Abre Oceans con tu cuenta en el otro equipo para verlo aquí."
+                else -> "Toca un equipo para continuar desde este punto."
+            },
+            color = Muted, fontSize = 14.sp,
+        )
+        if (handoff != null) {
             handoff.devices.forEach { device ->
                 Spacer(Modifier.height(8.dp))
-                PillButton(device.name, bright = false, enabled = !handoff.sending, onClick = { handoff.send(device) })
+                Row(Modifier.fillMaxWidth().clip(CardShape).background(OceanPanel)
+                    .clickable(enabled = !handoff.sending) { handoff.send(device) }
+                    .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CastConnected, null, tint = OceanCyan)
+                    Spacer(Modifier.width(14.dp))
+                    Text(device.name, color = Color.White, fontSize = 16.sp)
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            Text("La salida local de audio se elige en Dispositivos y USB.",
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = Muted)
-            Spacer(Modifier.height(22.dp))
         }
-
+        Spacer(Modifier.height(22.dp))
+        GroupLabel("Control remoto por Wi-Fi")
         if (devices.isNotEmpty()) {
-            GroupLabel(stringResource(R.string.devices_mine).uppercase())
+
             devices.forEach { device ->
                 DeviceRow(
                     device = device,
@@ -146,7 +165,13 @@ private fun ColumnScope.DeviceIntegrationContent(link: DevicesLink) {
                 Spacer(Modifier.height(10.dp))
             }
         }
-        AddDevicesBox(full = devices.size >= PhoneLinkHost.MaxDevices) { sheets.showAddDevice(link) }
+        AddDevicesBox(full = devices.size >= PhoneLinkHost.MaxDevices) {
+            if (LocalNetworkAccess.granted(context)) {
+                denied = false
+                sheets.showAddDevice(link)
+            } else pairingPermission.launch(LocalNetworkAccess.Permission)
+        }
+        if (denied) Text("Para vincular por Wi-Fi, permite el acceso a la red local en Ajustes de Android.", color = Muted)
 
         Spacer(Modifier.height(22.dp))
         GroupLabel(stringResource(R.string.devices_options).uppercase())
@@ -154,7 +179,7 @@ private fun ColumnScope.DeviceIntegrationContent(link: DevicesLink) {
             ToggleRow(
                 icon = Icons.Rounded.CastConnected,
                 title = stringResource(R.string.devices_stay_reachable),
-                detail = stringResource(R.string.devices_stay_reachable_detail),
+                detail = deviceText(R.string.devices_stay_reachable_detail),
                 checked = stays,
             ) {
                 link.host.staysReachable = it
@@ -177,26 +202,46 @@ private fun ColumnScope.DeviceIntegrationContent(link: DevicesLink) {
     }
 }
 
-// the phone and a tv drawn small, over what the link is for
 @Composable
-private fun HeroCard() {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(CardShape)
-            .background(MenuRowSurface)
-            .padding(16.dp),
-    ) {
-        LinkPicture(Modifier.width(112.dp).height(40.dp), scale = 0.9f, centered = false)
-        Spacer(Modifier.height(10.dp))
-        Text(
-            stringResource(R.string.devices_hero),
-            fontFamily = InterFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-            color = Color.White,
-        )
+private fun LocalAudioRoutes() {
+    val service = LocalPlayerConnection.current?.service
+    val duration = oceansNavigationMillis()
+    val wave = remember(duration) { Animatable(if (duration == 0) 1f else 0f) }
+    LaunchedEffect(wave) {
+        if (duration > 0) wave.animateTo(1f, tween(2 * duration))
+    }
+    OceanWave(Modifier.fillMaxWidth().height(38.dp), phase = { wave.value * 4f })
+    GroupLabel("Salida de audio de este equipo")
+    if (service == null) {
+        Text("Abre el reproductor para elegir una salida.", color = Muted)
+        return
+    }
+    val routes by service.audioOutputs.devices.collectAsState()
+    Card {
+        Column {
+            if (routes.isEmpty()) Text("Salida gestionada por Android", Modifier.padding(16.dp), color = Muted)
+            routes.forEach { route ->
+                val label = route.name.ifBlank {
+                    when (route.kind) {
+                        AudioOutputs.Kind.PHONE -> "Altavoces"
+                        AudioOutputs.Kind.WIRED -> "Audífonos con cable"
+                        AudioOutputs.Kind.BLUETOOTH -> "Bluetooth"
+                        AudioOutputs.Kind.USB -> "DAC USB"
+                        AudioOutputs.Kind.HDMI -> "HDMI"
+                    }
+                }
+                Row(Modifier.fillMaxWidth().selectable(selected = route.isActive, role = Role.RadioButton,
+                    onClick = { service.setPreferredAudioDevice(route.id) }).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (route.isActive) Text("En uso", color = OceanCyan, fontSize = 13.sp)
+                }
+            }
+            if (routes.any { it.isChosen }) {
+                Text("Volver a selección automática", color = OceanCyan,
+                    modifier = Modifier.fillMaxWidth().clickable { service.setPreferredAudioDevice(null) }.padding(16.dp))
+            }
+        }
     }
 }
 
@@ -214,7 +259,7 @@ private fun DeviceRow(
         Modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(MenuRowSurface)
+            .background(OceanPanel)
             .clickable(onClick = onOpen)
             .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -276,41 +321,12 @@ internal fun statusOf(device: PairedDevice, live: LiveDevice?, steering: Boolean
         live != null && synced != null -> stringResource(R.string.tv_link_status_open_synced, synced)
         live != null -> stringResource(R.string.tv_link_status_open)
         device.lastSeenAt > 0 -> stringResource(R.string.tv_link_status_seen, DateUtils.getRelativeTimeSpanString(device.lastSeenAt, now, DateUtils.MINUTE_IN_MILLIS).toString())
-        else -> stringResource(R.string.tv_link_status_waiting)
+        else -> "Esperando conexión con Oceans"
     }
 }
 
-// the dashed box under the list that opens "add device"; greyed out once the phone has all it keeps
 @Composable
 private fun AddDevicesBox(full: Boolean, onClick: () -> Unit) {
-    val edge = Color.White.copy(alpha = if (full) 0.15f else 0.35f)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(CardShape)
-            .drawBehind {
-                val stroke = 1.5.dp.toPx()
-                drawRoundRect(
-                    color = edge,
-                    topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
-                    size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
-                    cornerRadius = CornerRadius(22.dp.toPx()),
-                    style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 7.dp.toPx()))),
-                )
-            }
-            .clickable(enabled = !full, onClick = onClick)
-            .padding(vertical = 18.dp, horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White.copy(alpha = if (full) 0.3f else 0.8f), modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(if (full) R.string.devices_full else R.string.devices_add_more),
-            fontFamily = InterFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            color = Color.White.copy(alpha = if (full) 0.4f else 0.8f),
-        )
-    }
+    if (full) Text(stringResource(R.string.devices_full), color = Muted)
+    else SheetButton("Vincular con código", Modifier.fillMaxWidth(), bright = true, onClick = onClick)
 }

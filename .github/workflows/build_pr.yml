@@ -44,7 +44,56 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Prepare Oceans preview toolchain
+        if: github.head_ref == 'oceans/v0.7.0'
+        run: |
+          cat > "$RUNNER_TEMP/oceans-repositories.init.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement.resolutionStrategy.eachPlugin {
+                  if (requested.id.id == "com.google.dagger.hilt.android" && requested.version) {
+                      useModule("com.google.dagger:hilt-android-gradle-plugin:" + requested.version)
+                  } else if (requested.id.id == "com.google.protobuf" && requested.version) {
+                      useModule("com.google.protobuf:protobuf-gradle-plugin:" + requested.version)
+                  }
+              }
+              settings.pluginManagement.repositories {
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+          }
+          beforeProject { project ->
+              project.buildscript.repositories {
+                  google()
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+              }
+          }
+          GRADLE
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
+            if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+              sdkmanager --install 'platforms;android-37.0'
+            fi
+            cp -a "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+            rm -f "$ANDROID_HOME/platforms/android-37/package.xml"
+            sed -i 's/^AndroidVersion.ApiLevel=37\.0$/AndroidVersion.ApiLevel=37/' "$ANDROID_HOME/platforms/android-37/source.properties"
+          fi
+      - name: Build Oceans ARM64 preview
+        if: github.head_ref == 'oceans/v0.7.0'
+        env:
+          OCEANS_TABLET_PREVIEW: 'true'
+        run: ./gradlew --console=plain --no-configuration-cache -I "$RUNNER_TEMP/oceans-repositories.init.gradle" :app:compileArm64FossDebugKotlin :app:assembleArm64FossDebug
+
+      - name: Upload ARM64 preview APK
+        if: github.head_ref == 'oceans/v0.7.0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Oceans-0.7.0-preview.1-ARM64
+          path: app/build/outputs/apk/arm64Foss/debug/*.apk
+          if-no-files-found: error
+
       - name: Build and Lint Universal FOSS Debug APK
+        if: github.head_ref != 'oceans/v0.7.0'
         run: ./gradlew --console=plain assembleUniversalFossDebug :app:lintUniversalFossDebug --warning-mode summary
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
@@ -58,6 +107,7 @@ jobs:
           ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
 
       - name: Upload APK
+        if: github.head_ref != 'oceans/v0.7.0'
         uses: actions/upload-artifact@v6
         with:
           name: app-universal-debug-pr-${{ github.event.number }}

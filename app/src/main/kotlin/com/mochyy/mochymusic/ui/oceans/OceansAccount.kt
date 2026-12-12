@@ -119,9 +119,14 @@ internal fun OceansAccount(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OceanCover(null, Modifier.size(68.dp))
+                if (!vm.signedIn) OceanCover(null, Modifier.size(68.dp))
                 OceanWave(Modifier.widthIn(max = 320.dp).fillMaxWidth().height(28.dp))
-                Text(if (firstLaunch) "Bienvenido a Oceans" else "Cuenta Oceans",
+                val firstName = vm.displayName?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() }
+                Text(when {
+                    vm.signedIn && firstName != null -> "Hola, $firstName"
+                    firstLaunch -> "Bienvenido a Oceans"
+                    else -> "Cuenta Oceans"
+                },
                     style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 Text("Tu música, a tu manera.", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -130,24 +135,21 @@ internal fun OceansAccount(
     ) {
         if (vm.signedIn) {
             item {
-                OceanRow(vm.displayName ?: "Tu cuenta", "Perfil Oceans", vm.avatarUrl, true)
-                if (vm.signedIn) {
-                    OceanRow("Sincronización musical", vm.tasteSyncStatus ?: "Sincroniza tus artistas y géneros con la nube.")
-                    TextButton(onClick = vm::syncTaste, enabled = !vm.busy) { Text("Sincronizar ahora") }
+                OceansPass(vm.displayName ?: "Tu cuenta", vm.number, vm.avatarUrl)
+                if (vm.number == null && !vm.busy) {
+                    TextButton(onClick = vm::reloadPass) { Text("Reintentar carga del pase") }
                 }
+                if (firstLaunch) {
+                    Button(onClick = { enter() }, enabled = !entering,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Entrar a Oceans") }
+                }
+                OceanRow("Sincronización musical", vm.tasteSyncStatus ?: "Sincroniza tus artistas y géneros con la nube.")
+                TextButton(onClick = vm::syncTaste, enabled = !vm.busy) { Text("Sincronizar ahora") }
                 OceanRow("Biblioteca de cuenta", vm.librarySyncStatus ?: "Combina tu biblioteca local con la de tu cuenta.")
                 TextButton(onClick = { confirmLibrarySync = true }, enabled = !vm.busy) {
                     Text("Sincronizar biblioteca")
                 }
-                val number = vm.number
-                if (number != null) {
-                    OceanRow("Pase Oceans #${number.toString().padStart(6, '0')}", showArtwork = true)
-                } else {
-                    OceanRow("Pase Oceans", "Esperando el número asignado por el servidor.")
-                    TextButton(onClick = vm::reloadPass, enabled = !vm.busy) { Text("Reintentar") }
-                }
-                if (firstLaunch) Button(onClick = { enter() }, enabled = !entering) { Text("Entrar a Oceans") }
-                else TextButton(onClick = vm::signOut, enabled = !vm.busy) { Text("Cerrar sesión") }
+                if (!firstLaunch) TextButton(onClick = vm::signOut, enabled = !vm.busy) { Text("Cerrar sesión") }
             }
         } else if (vm.restoreFailed) {
             item {

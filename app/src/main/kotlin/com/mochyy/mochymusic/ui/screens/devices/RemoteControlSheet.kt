@@ -170,7 +170,7 @@ private fun RemoteHeader(target: RemoteTarget, now: RemoteNow?, reachable: Boole
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                stringResource(
+                deviceText(
                     when {
                         !reachable -> R.string.remote_unreachable
                         now == null -> R.string.remote_connecting

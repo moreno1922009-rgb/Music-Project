@@ -119,7 +119,7 @@ private fun ColumnScope.DeviceSheetContent(link: DevicesLink, deviceId: String, 
             ToggleRow(
                 icon = Icons.Rounded.Bolt,
                 title = stringResource(R.string.devices_auto_control),
-                detail = stringResource(R.string.devices_auto_control_detail),
+                detail = deviceText(R.string.devices_auto_control_detail),
                 checked = device.autoControl && device.remoteControl,
                 enabled = device.remoteControl,
             ) { on -> link.host.update(deviceId) { it.copy(autoControl = on) } }
