@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.mochyy.mochymusic.R
@@ -25,8 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val IntroMotionMillis = 1320
-private const val DropImpactMillis = 330L
+private const val IntroMotionMillis = 2400
+private const val DropImpactMillis = 600L
 
 @Composable
 internal fun OceansLaunchOverlay(enabled: Boolean, essentialsReady: Boolean) {
@@ -47,8 +49,8 @@ internal fun OceansLaunchOverlay(enabled: Boolean, essentialsReady: Boolean) {
                     launch { delay(DropImpactMillis); sound() }
                     progress.animateTo(1f, tween(IntroMotionMillis, easing = LinearEasing))
                 }
-                withTimeoutOrNull(650L) { snapshotFlow { ready }.first { it } }
-                reveal.animateTo(1f, tween(170))
+                withTimeoutOrNull(2500L) { snapshotFlow { ready }.first { it } }
+                reveal.animateTo(1f, tween(320))
             }
         } finally {
             visible = false
@@ -60,7 +62,13 @@ internal fun OceansLaunchOverlay(enabled: Boolean, essentialsReady: Boolean) {
     val background = Brush.verticalGradient(listOf(OceanNavy, OceanPanel, OceanNavy))
     Box(Modifier.fillMaxSize().graphicsLayer {
         alpha = 1f - reveal.value
-    }.background(background), contentAlignment = Alignment.Center) {
+    }.background(background).pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+            }
+        }
+    }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val p = progress.value
             if (p < .25f) {
@@ -74,17 +82,17 @@ internal fun OceansLaunchOverlay(enabled: Boolean, essentialsReady: Boolean) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             OceansWaveMark(Modifier.size(62.dp).graphicsLayer {
                 val t = progress.value
-                alpha = ((t - .25f) / .18f).coerceIn(0f, 1f) * (1f - ((t - .66f) / .26f).coerceIn(0f, 1f))
+                alpha = ((t - .25f) / .18f).coerceIn(0f, 1f)
             })
             val style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif)
             Row {
                 "Oceans".forEachIndexed { index, letter ->
                     Text(letter.toString(), Modifier.graphicsLayer {
                         val t = progress.value
-                        val gone = ((t - (.68f + index * .013f)) / .19f).coerceIn(0f, 1f)
-                        alpha = ((t - .32f) / .17f).coerceIn(0f, 1f) * (1f - gone)
-                        translationY = 7.dp.toPx() * gone
-                    }, style = style)
+                        val enter = ((t - (.32f + index * .018f)) / .18f).coerceIn(0f, 1f)
+                        alpha = enter
+                        translationY = 7.dp.toPx() * (1f - enter)
+                    }, color = androidx.compose.ui.graphics.Color.White, style = style)
                 }
             }
         }
