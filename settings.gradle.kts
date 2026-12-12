@@ -5,6 +5,8 @@ dependencyResolutionManagement {
 
     repositories {
         google()
+        // Prefer the Maven Central mirror to reduce CI rate limiting.
+        maven { setUrl("https://maven-central.storage-download.googleapis.com/maven2/") }
         mavenCentral()
         maven { setUrl("https://jitpack.io") }
         maven { setUrl("https://maven.aliyun.com/repository/public") }
