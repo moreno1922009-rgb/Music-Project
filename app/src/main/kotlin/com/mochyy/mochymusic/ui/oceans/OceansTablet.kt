@@ -8,7 +8,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextOverflow
+import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
+import com.mochyy.mochymusic.ui.screens.devices.rememberDevicesLink
+import com.mochyy.mochymusic.ui.screens.devices.showDeviceIntegration
+import com.mochyy.mochymusic.utils.makeTimeString
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -107,34 +118,70 @@ private fun OceansRailLink(label: String, icon: Int, selected: Boolean, onClick:
 internal fun OceansLyrics(bottomInset: Dp, onExpand: () -> Unit) {
     val player = LocalPlayerConnection.current
     val (lyricsStyle) = rememberEnumPreference(OceansLyricStyleKey, OceansLyricStyle.Classic)
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    val sheets = LocalZoomOutOverlayState.current
+    val devices = rememberDevicesLink()
     BoxWithConstraints(
         modifier = Modifier.width(272.dp).fillMaxHeight()
-            .background(Brush.verticalGradient(listOf(
-                MaterialTheme.colorScheme.surfaceContainerHigh,
-                MaterialTheme.colorScheme.surface,
-            )))
-            .padding(top = 40.dp, bottom = bottomInset),
+            .background(Brush.verticalGradient(listOf(OceanPanel, OceanNavy)))
+            .padding(top = 32.dp, bottom = bottomInset, start = 12.dp, end = 12.dp),
     ) {
         val height = maxHeight
         if (player == null) {
             LyricsPlaceholder()
         } else {
-            val track by player.mediaMetadata.collectAsState()
-            if (track == null) {
-                LyricsPlaceholder()
+            val metadata by player.mediaMetadata.collectAsState()
+            val track by player.uiState.trackInfo.collectAsState()
+            val transport by player.uiState.transportState.collectAsState()
+            val progress by player.progressState.collectAsState()
+            if (metadata == null) {
+                Column(Modifier.fillMaxSize()) {
+                    OceanSection("Ahora suena")
+                    LyricsPlaceholder()
+                }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    TextButton(onClick = onExpand, modifier = Modifier.align(Alignment.End)) {
-                        Text(stringResource(R.string.oceans_expand_player))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (showLyrics) "Letras" else "Ahora suena", Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { showLyrics = !showLyrics }) {
+                            Text(if (showLyrics) "Portada" else "Letras")
+                        }
                     }
-                    LyricsScreen(
-                        onClose = onExpand,
-                        screenHeight = height,
-                        contentBottomInset = 0.dp,
-                        showHeader = false,
-                        oceanStyle = lyricsStyle,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
+                    if (showLyrics) {
+                        LyricsScreen(onClose = { showLyrics = false }, screenHeight = height,
+                            contentBottomInset = 0.dp, showHeader = false, oceanStyle = lyricsStyle,
+                            modifier = Modifier.weight(1f).fillMaxWidth())
+                    } else {
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OceanCover(track.thumbnailUrl, Modifier.fillMaxWidth().aspectRatio(1f))
+                            Text(track.title, style = MaterialTheme.typography.titleLarge,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            OceansWaveProgress(player, track.mediaId)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(makeTimeString(progress.position.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
+                                Text(makeTimeString(progress.duration.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious, transport.canSkipPrevious)
+                                DockPlayPause(transport, player::togglePlayPause)
+                                DockButton(R.drawable.skip_next, "Siguiente", player::seekToNext, transport.canSkipNext)
+                                DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
+                                    if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", player::toggleLike)
+                            }
+                            Surface(shape = RoundedCornerShape(18.dp), color = OceanPanel) {
+                                Column(Modifier.fillMaxWidth().padding(8.dp)) {
+                                    OceanRow("Dispositivos", "Conectar o controlar reproducción",
+                                        icon = R.drawable.speaker_apple, onClick = { sheets.showDeviceIntegration(devices) })
+                                }
+                            }
+                            TextButton(onClick = onExpand) { Text("Abrir reproductor") }
+                        }
+                    }
                 }
             }
         }

@@ -158,6 +158,12 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
             OceanSearchHit(item.id, item.title, item.artists.joinToString { it.name }, item.thumbnail, item)
         }).distinctBy { it.id }.take(5)
     OceanPage("", heading = {
+        if (!isOceansTablet()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
+                androidx.compose.foundation.Image(painterResource(R.drawable.oceans_launcher), null, Modifier.size(36.dp))
+                Text("Oceans", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.headlineSmall)
+            }
+        }
         OceanSearchField(input, { input = it }) {
             if (!localOnly && !offline) {
                 nav.navigate(searchRoute(it))
@@ -312,6 +318,7 @@ private fun OceanSearchField(input: String, onInput: (String) -> Unit, onSearch:
     TextField(
         value = input, onValueChange = { onInput(it.take(150)) }, modifier = Modifier.fillMaxWidth(),
         singleLine = true, placeholder = { Text("¿Qué quieres escuchar?") },
+        leadingIcon = { Icon(painterResource(R.drawable.search_outline), null, tint = OceanCyan) },
         shape = RoundedCornerShape(28.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = OceanPanel, unfocusedContainerColor = OceanPanel,

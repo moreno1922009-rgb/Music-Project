@@ -154,7 +154,7 @@ private fun DockTrack(track: TrackInfo, onExpand: () -> Unit, modifier: Modifier
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OceanCover(track.thumbnailUrl, Modifier.size(40.dp))
+        OceanCover(track.thumbnailUrl, Modifier.size(46.dp))
         Column(Modifier.weight(1f).padding(end = 6.dp)) {
             Text(track.title.ifBlank { "Reproductor" }, style = MaterialTheme.typography.titleSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

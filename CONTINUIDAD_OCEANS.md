@@ -56,3 +56,6 @@ La ejecución https://github.com/moreno1922009-rgb/Music-Project/actions/runs/48
 
 ## Verificación de firma de prueba
 La configuración de secretos y variables fue completada por el equipo. El certificado actualmente configurado se considera comprometido porque se compartieron el almacén codificado y su contraseña; solo debe usarse para pruebas internas en instalaciones desechables. No distribuir ni adoptar como firma permanente. Sustituir el almacén, contraseñas y huella antes de cualquier entrega oficial. La ejecución 48907686238 falló por HTTP 429 de Maven Central en Universal; se limita el paralelismo de la matriz y se cancela la verificación obsoleta de la misma rama. Se inicia una ejecución nueva para leer la configuración actual. No se modifica Supabase ni se publica una release.
+
+## Interfaz: cambios sin ejecución de CI
+Se añade panel tablet Ahora suena con portada real, controles, progreso, dispositivos y acceso a letras; encabezado e icono de búsqueda, acción Nueva playlist visible desde cualquier pestaña de biblioteca, cuadrícula adaptable, formulario con ancho acotado, logo en ajustes y portada mayor en dock. Commit con [skip ci] por petición del equipo para no cancelar la compilación firmada anterior. Estos cambios aún no están compilados ni comparados visualmente en un dispositivo. No se modifican datos ni backend.

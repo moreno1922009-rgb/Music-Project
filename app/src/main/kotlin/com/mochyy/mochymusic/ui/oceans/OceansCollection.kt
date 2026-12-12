@@ -69,7 +69,13 @@ internal fun OceansLibrary(nav: NavController) {
     var filter by rememberSaveable { mutableStateOf("") }
     var alphabetical by rememberSaveable { mutableStateOf(false) }
     val libraryFilter = filter.trim()
-    OceanPage("Biblioteca") {
+    val columns = if (isOceansTablet() && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1050) 3 else 2
+    OceanPage("Biblioteca", heading = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Biblioteca", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            Button(onClick = { tab = "Playlists"; creating = true }) { Text("+ Nueva") }
+        }
+    }) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Favoritos", "Playlists", "Descargas").forEach { label ->
@@ -95,7 +101,7 @@ internal fun OceansLibrary(nav: NavController) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     OceanSection("Mis playlists")
-                    OutlinedButton(onClick = { creating = true }) { Text("+ Nueva") }
+                    Text("${lists.size} listas", style = MaterialTheme.typography.labelMedium)
                 }
             }
             if (lists.isNotEmpty()) item {
@@ -107,7 +113,7 @@ internal fun OceansLibrary(nav: NavController) {
                 else matches.asReversed()
             if (lists.isEmpty()) item { OceanRow("Todavía no hay playlists", "Crea una lista o importa tu música.") }
             else if (ordered.isEmpty()) item { OceanRow("Ninguna playlist coincide") }
-            itemsIndexed(ordered.chunked(2)) { _, row ->
+            itemsIndexed(ordered.chunked(columns)) { _, row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { list ->
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable {
@@ -119,7 +125,7 @@ internal fun OceansLibrary(nav: NavController) {
                             Text("${list.songCount} canciones", style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         } else {
@@ -198,7 +204,7 @@ private fun OceansCreatePlaylist(onDismiss: () -> Unit, onCreated: (String) -> U
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(Modifier.widthIn(max = 260.dp)) {
+                    Box(Modifier.widthIn(max = 300.dp).fillMaxWidth()) {
                         OceanPlaylistCover(title.trim().ifBlank { "Nueva playlist" }, picture)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -210,13 +216,13 @@ private fun OceansCreatePlaylist(onDismiss: () -> Unit, onCreated: (String) -> U
                             error = null
                         }) { Text("Usar portada Oceans") }
                     }
-                    OutlinedTextField(title, { title = it.take(80) }, Modifier.fillMaxWidth(),
+                    OutlinedTextField(title, { title = it.take(80) }, Modifier.widthIn(max = 480.dp).fillMaxWidth(),
                         enabled = !saving, label = { Text("Nombre") }, singleLine = true)
-                    OutlinedTextField(description, { description = it.take(240) }, Modifier.fillMaxWidth(),
+                    OutlinedTextField(description, { description = it.take(240) }, Modifier.widthIn(max = 480.dp).fillMaxWidth(),
                         enabled = !saving, label = { Text("Descripción (opcional)") }, minLines = 2, maxLines = 3)
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Button(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
                         enabled = title.isNotBlank() && !saving,
                         onClick = {
                             saving = true

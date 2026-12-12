@@ -39,7 +39,7 @@ internal fun OceansSettings(nav: NavController) {
     val (connectionSound, setConnectionSound) = rememberPreference(OceansConnectionSoundKey, true)
     OceanPage("Ajustes", heading = {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            OceanCover(null, Modifier.size(70.dp))
+            androidx.compose.foundation.Image(painterResource(R.drawable.oceans_launcher), null, Modifier.size(70.dp))
             OceanWave(Modifier.fillMaxWidth().height(44.dp), amplitude = 0.22f)
             Text("Ajustes", style = MaterialTheme.typography.headlineLarge)
         }
