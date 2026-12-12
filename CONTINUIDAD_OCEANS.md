@@ -39,3 +39,5 @@ Solo con aprobación del equipo y pruebas completas: construir ARM64 y universal
 
 ## Incidencia de verificación posterior
 La ejecución 48898432080 compiló ambas variantes y arrancó el emulador. Falló antes de exportar, en OceansMigrationTest.isolated, porque exigía una URL Supabase no vacía. La prueba local debe ejecutarse sin backend: CI fuerza configuración vacía en ambas compilaciones de prueba y el test verifica el aislamiento. Los artefactos guest-debug son exclusivamente para pruebas, no para distribución ni validación de OAuth. La firma oficial y las pruebas con backend autorizado siguen siendo requisitos independientes. Registro: https://github.com/moreno1922009-rgb/Music-Project/actions/runs/48898432080.
+
+La ejecución 48904106275 falló en Universal al resolver el marcador del plugin Protobuf 0.9.6. Se añade resolución directa al módulo com.google.protobuf:protobuf-gradle-plugin sin cambiar versión, en ambos bloques CI. Pendiente verificar nuevo build.

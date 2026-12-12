@@ -77,6 +77,8 @@ jobs:
               settings.pluginManagement.resolutionStrategy.eachPlugin {
                   if (requested.id.id == "com.google.dagger.hilt.android" && requested.version) {
                       useModule("com.google.dagger:hilt-android-gradle-plugin:" + requested.version)
+                  } else if (requested.id.id == "com.google.protobuf" && requested.version) {
+                      useModule("com.google.protobuf:protobuf-gradle-plugin:" + requested.version)
                   }
               }
               settings.pluginManagement.repositories {
@@ -243,6 +245,8 @@ jobs:
               settings.pluginManagement.resolutionStrategy.eachPlugin {
                   if (requested.id.id == "com.google.dagger.hilt.android" && requested.version) {
                       useModule("com.google.dagger:hilt-android-gradle-plugin:" + requested.version)
+                  } else if (requested.id.id == "com.google.protobuf" && requested.version) {
+                      useModule("com.google.protobuf:protobuf-gradle-plugin:" + requested.version)
                   }
               }
               settings.pluginManagement.repositories {
