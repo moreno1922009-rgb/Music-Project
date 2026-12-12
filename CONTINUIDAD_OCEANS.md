@@ -62,3 +62,6 @@ Se añade panel tablet Ahora suena con portada real, controles, progreso, dispos
 
 ## Almacenamiento y transferencia (sin CI)
 Se mejora la leyenda para evitar comprimir el texto en teléfono, se aclaran las advertencias de importación y la conservación del ZIP, y se conserva el nombre real de la carpeta de exportación por compatibilidad. Cambios de presentación, no del formato del respaldo. Pendiente verificar en APK. Commit omitido en CI por petición del equipo.
+
+## Cambio rápido de pista
+La pantalla de letras descarta resultados de Room cuyo ID no coincide con la pista actual y restablece seguimiento e inmersión al cambiar canción. La sincronización de letras de video también descarta pares de IDs distintos. Pendiente validar salto rápido de canción, letra ausente y reproducción continua en APK. Commit sin CI por petición del equipo.

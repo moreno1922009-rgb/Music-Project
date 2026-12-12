@@ -247,7 +247,9 @@ fun LyricsScreen(
     val density = LocalDensity.current
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
-    val lyricsEntity by playerConnection.currentLyrics.collectAsState(initial = null)
+    val receivedLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
+    // Room can still expose the previous track while its new query starts.
+    val lyricsEntity = receivedLyrics?.takeIf { it.id == mediaMetadata?.id }
     // kept as state rather than read here, so 15 hz position ticks only recalculate the derived line indices
     val progress = playerConnection.progressState.collectAsState()
     val lyricsOffsetMs = playerConnection.lyricsOffsetMs.collectAsState()
@@ -366,7 +368,7 @@ fun LyricsScreen(
         rowOfLine.getOrNull(anchorIndex.coerceIn(0, (lines.size - 1).coerceAtLeast(0))) ?: 0
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialRow)
-    var followPlayback by remember { mutableStateOf(true) }
+    var followPlayback by remember(mediaMetadata?.id) { mutableStateOf(true) }
 
     // What the card is showing: the page's copy of it (a line, or the dots of a gap) is what the card grows into.
     val cardSlot by remember(lines) { derivedStateOf { tickerSlot(lines, progress.value.position + lyricsOffsetMs.value) } }
@@ -414,7 +416,7 @@ fun LyricsScreen(
         }
     }
 
-    var immersive by remember { mutableStateOf(false) }
+    var immersive by remember(mediaMetadata?.id) { mutableStateOf(false) }
 
     LaunchedEffect(immersive, listState) {
         if (immersive) return@LaunchedEffect

@@ -247,7 +247,7 @@ class PlayerConnection(
                     else kotlinx.coroutines.flow.emptyFlow()
                 }
                 .collectLatest { (metadata, lyrics) ->
-                    if (metadata == null || lyrics == null) return@collectLatest
+                    if (metadata == null || lyrics == null || lyrics.id != metadata.id) return@collectLatest
                     // a song skipped straight past never asks youtube anything
                     delay(VideoLyricsSyncDelayMs)
                     runCatching {
