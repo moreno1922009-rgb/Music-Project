@@ -68,3 +68,6 @@ La pantalla de letras descarta resultados de Room cuyo ID no coincide con la pis
 
 ## Revisión OAuth (sin CI)
 Se confirma por revisión estática que el retorno usa APPLICATION_ID y coincide con el filtro del manifiesto para auth/callback y auth/recovery. Un retorno Google sin código o sin verificador elimina el intento pendiente y ofrece un mensaje de reintento. No se modifica la sesión existente, Supabase ni las credenciales. Pendiente validar inicio, cancelación, retorno y persistencia en el APK firmado. Commit con [skip ci].
+
+## Pruebas SQL aisladas
+Se añade `supabase/tests/oceans_integration.sql` para ejecutar con psql en un proyecto de pruebas que tenga ambas migraciones y dos usuarios ficticios limpios: `psql -X -v ON_ERROR_STOP=1 -v user_a=UUID_A -v user_b=UUID_B -f supabase/tests/oceans_integration.sql`. Comprueba permisos, revisiones, conflicto, datos inválidos, aislamiento y confirmación de transferencia. La transacción termina en rollback. No ejecutar en producción. El script aún no se ha ejecutado contra PostgreSQL/Supabase; no representa una prueba superada. Commit sin CI.
