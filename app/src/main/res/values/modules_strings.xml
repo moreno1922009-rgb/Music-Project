@@ -317,4 +317,12 @@
     <string name="skin_surface_btn_slot">S%1$d</string>
     <string name="skin_surface_fullscreen">Fullscreen</string>
     <string name="skin_surface_fullscreen_exit">Exit fullscreen</string>
+    <string name="modules_bar">Find more modules</string>
+    <string name="module_browser_title">Module browser</string>
+    <string name="module_browser_subtitle">Unofficial features</string>
+    <string name="module_browser_looks">Looks</string>
+    <string name="module_browser_players">Players</string>
+    <string name="module_browser_sources">Sources</string>
+    <string name="module_browser_paid">Paid modules</string>
+    <string name="module_browser_others">Others</string>
 </resources>

@@ -296,18 +296,25 @@ jobs:
           [[ "$actual" == "$expected" ]] || { echo "::error::Keystore certificate does not match the pinned identity"; exit 1; }
           ./gradlew :app:assembleArm64FossRelease :app:assembleUniversalFossRelease --no-daemon -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          test -x "$signer" || { echo "::error::apksigner not found"; exit 1; }
           for arch in arm64 universal; do
+            echo "Verifying release APK: $arch"
             apk=$(find app/build/outputs/apk -name "*-$arch-foss-release.apk" -print -quit)
-            "$signer" verify --print-certs "$apk" > "$RUNNER_TEMP/$arch.txt"
-            grep 'certificate SHA-256 digest:' "$RUNNER_TEMP/$arch.txt" > "$RUNNER_TEMP/$arch.sha"
-            test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/$arch.txt")" = 1
-            actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/$arch.txt")
-            [[ "$actual" == "$expected" ]] || { echo "::error::APK signing certificate mismatch"; exit 1; }
-            if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/$arch.txt"; then exit 1; fi
-            "$(dirname "$signer")/aapt" dump badging "$apk" | grep -F "package: name='app.oceans.music.next' versionCode='78' versionName='0.6.0'"
+            if [[ ! -s "$apk" ]]; then
+              find app/build/outputs/apk -type f -name '*.apk' -print
+              echo "::error::Expected release APK missing for $arch"
+              exit 1
+            fi
+            "$signer" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/$arch.txt" 2>&1 || { cat "$RUNNER_TEMP/$arch.txt"; echo "::error::APK signature verification failed for $arch"; exit 1; }
+            cat "$RUNNER_TEMP/$arch.txt"
+            actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/$arch.txt" | tr '[:upper:]' '[:lower:]')
+            [[ "$actual" == "$expected" ]] || { echo "::error::Expected exactly one matching APK signer for $arch"; exit 1; }
+            if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/$arch.txt"; then echo "::error::Unexpected debug signing certificate"; exit 1; fi
+            "$(dirname "$signer")/aapt" dump badging "$apk" > "$RUNNER_TEMP/$arch.badging"
+            sed -n '/^package:/p; /^native-code:/p' "$RUNNER_TEMP/$arch.badging"
+            grep -F "package: name='app.oceans.music.next' versionCode='78' versionName='0.6.0'" "$RUNNER_TEMP/$arch.badging" || { echo "::error::Unexpected package or version for $arch"; exit 1; }
             cp "$apk" "verified/Oceans-v0.6.0-$arch.apk"
           done
-          cmp "$RUNNER_TEMP/arm64.sha" "$RUNNER_TEMP/universal.sha"
           cd verified
           sha256sum *.apk > SHA256SUMS
           printf '%s\n' "$expected" > SIGNING-CERT-SHA256.txt
