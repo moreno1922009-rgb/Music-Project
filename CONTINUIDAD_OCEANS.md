@@ -50,3 +50,6 @@ Se explica en personalización qué ofrece cada estilo y la limitación del kara
 
 ## Adaptación de interfaz
 La barra lateral limita el texto largo con elipsis; el dock ancho reduce controles secundarios si el espacio efectivo es inferior a 680 dp, manteniendo título y transporte principal. Se conservan los controles completos en anchos mayores. Pendiente verificar capturas y accesibilidad en teléfono/tablet, rotación y ventanas divididas.
+
+## Firma permanente y resultado de CI
+La ejecución https://github.com/moreno1922009-rgb/Music-Project/actions/runs/48905408216 terminó correctamente para ARM64 y universal, incluida la prueba local de transferencia. No valida la firma distribuida ni OAuth. Se requiere la variable pública OCEANS_SIGNING_CERT_SHA256 con la huella de la nueva clave de release, además de los secretos existentes. CI coteja el certificado del almacén y de ambos APK contra esa huella y registra commit, huella y checksums en el artefacto. El paquete estable previsto es app.oceans.music.next, distinto de la beta .debug; conservar la beta instalada hasta verificar la importación real. No publicar automáticamente.
