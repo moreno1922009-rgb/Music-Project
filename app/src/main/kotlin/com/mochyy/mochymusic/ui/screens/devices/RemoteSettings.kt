@@ -73,7 +73,7 @@ internal fun RemoteSettingsSection(link: DevicesLink, target: RemoteTarget) {
     val shown = settings
     when {
         shown == null && failed -> Text(
-            stringResource(R.string.remote_settings_failed),
+            deviceText(R.string.remote_settings_failed),
             fontFamily = InterFontFamily,
             fontSize = 13.sp,
             color = Muted,

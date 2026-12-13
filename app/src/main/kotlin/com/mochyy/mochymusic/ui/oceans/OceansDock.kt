@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
@@ -57,6 +58,7 @@ internal fun oceansDockHeight(wide: Boolean, hasTrack: Boolean) = when {
 
 @Composable
 internal fun OceansDock(
+    coverMotion: OceansCoverMotion,
     player: PlayerConnection?,
     wide: Boolean,
     showPlayback: Boolean,
@@ -82,7 +84,7 @@ internal fun OceansDock(
                 Modifier.fillMaxWidth().height(if (wide) 76.dp else 56.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DockTrack(track, onExpand, Modifier.weight(1f))
+                DockTrack(track, onExpand, Modifier.weight(1f), coverMotion)
                 if (fullControls) {
                     DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
                         if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", player::toggleLike,
@@ -139,7 +141,7 @@ internal fun OceansDock(
 }
 
 @Composable
-private fun DockTrack(track: TrackInfo, onExpand: () -> Unit, modifier: Modifier) {
+private fun DockTrack(track: TrackInfo, onExpand: () -> Unit, modifier: Modifier, coverMotion: OceansCoverMotion) {
     val expand by rememberUpdatedState(onExpand)
     Row(
         modifier.heightIn(min = 48.dp)
@@ -154,7 +156,7 @@ private fun DockTrack(track: TrackInfo, onExpand: () -> Unit, modifier: Modifier
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OceanCover(track.thumbnailUrl, Modifier.size(46.dp))
+        OceanCover(track.thumbnailUrl, Modifier.size(46.dp).onGloballyPositioned(coverMotion::measureDock))
         Column(Modifier.weight(1f).padding(end = 6.dp)) {
             Text(track.title.ifBlank { "Reproductor" }, style = MaterialTheme.typography.titleSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,0 +1,133 @@
+name: Oceans 0.7.0 release build
+
+on:
+  push:
+    branches: [oceans/v0.7.0]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oceans-070-signed-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OCEANS_SUPABASE_URL: ${{ vars.OCEANS_SUPABASE_URL }}
+  OCEANS_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.OCEANS_SUPABASE_PUBLISHABLE_KEY }}
+
+jobs:
+  signed:
+    name: Build signed Oceans 0.7.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: false
+      - name: Use the installed SDK command line tools
+        run: |
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Prepare project toolchain for the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/oceans-repositories.init.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement.resolutionStrategy.eachPlugin {
+                  if (requested.id.id == "com.google.dagger.hilt.android" && requested.version) {
+                      useModule("com.google.dagger:hilt-android-gradle-plugin:" + requested.version)
+                  } else if (requested.id.id == "com.google.protobuf" && requested.version) {
+                      useModule("com.google.protobuf:protobuf-gradle-plugin:" + requested.version)
+                  }
+              }
+              settings.pluginManagement.repositories {
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+          }
+          beforeProject { project ->
+              project.buildscript.repositories {
+                  google()
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+              }
+          }
+          GRADLE
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
+            if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+              sdkmanager --install 'platforms;android-37.0'
+            fi
+            cp -a "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+            rm -f "$ANDROID_HOME/platforms/android-37/package.xml"
+            sed -i 's/^AndroidVersion.ApiLevel=37\.0$/AndroidVersion.ApiLevel=37/' "$ANDROID_HOME/platforms/android-37/source.properties"
+          fi
+      - name: Build both release architectures with one stable signing identity
+        env:
+          KEYSTORE_DATA: ${{ secrets.OCEANS_KEYSTORE_BASE64 }}
+          EXPECTED_CERT: ${{ vars.OCEANS_SIGNING_CERT_SHA256 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${OCEANS_SUPABASE_URL:?Missing Oceans Supabase URL}"
+          : "${OCEANS_SUPABASE_PUBLISHABLE_KEY:?Missing Oceans publishable key}"
+          : "${KEYSTORE_DATA:?Missing Oceans release keystore}"
+          : "${STORE_PASSWORD:?Missing keystore password}"
+          : "${KEY_ALIAS:?Missing signing key alias}"
+          : "${KEY_PASSWORD:?Missing signing key password}"
+          : "${EXPECTED_CERT:?Missing pinned signer fingerprint}"
+          umask 077
+          mkdir -p app/keystore verified
+          trap 'rm -f app/keystore/release.keystore' EXIT
+          printf '%s' "$KEYSTORE_DATA" | base64 --decode > app/keystore/release.keystore
+          unset KEYSTORE_DATA
+          expected=$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid expected signing fingerprint"; exit 1; }
+          actual=$(keytool -exportcert -keystore app/keystore/release.keystore -alias "$KEY_ALIAS" -storepass:env STORE_PASSWORD | sha256sum | cut -d ' ' -f1)
+          [[ "$actual" == "$expected" ]] || { echo "::error::Keystore certificate does not match the pinned identity"; exit 1; }
+          ./gradlew :app:assembleArm64FossRelease :app:assembleUniversalFossRelease --no-daemon -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          test -x "$signer" || { echo "::error::apksigner not found"; exit 1; }
+          for arch in arm64 universal; do
+            echo "Verifying release APK: $arch"
+            apk=$(find app/build/outputs/apk -name "*-$arch-foss-release.apk" -print -quit)
+            if [[ ! -s "$apk" ]]; then
+              find app/build/outputs/apk -type f -name '*.apk' -print
+              echo "::error::Expected release APK missing for $arch"
+              exit 1
+            fi
+            "$signer" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/$arch.txt" 2>&1 || { cat "$RUNNER_TEMP/$arch.txt"; echo "::error::APK signature verification failed for $arch"; exit 1; }
+            cat "$RUNNER_TEMP/$arch.txt"
+            # Newer apksigner versions label certificates by signature scheme.
+            # Require exactly one signer, and require every reported scheme to use the pinned certificate.
+            signer_count=$(awk '/^Number of signers:[[:space:]]*/ {print $NF}' "$RUNNER_TEMP/$arch.txt")
+            [[ "$signer_count" == 1 ]] || { echo "::error::Expected exactly one APK signer for $arch"; exit 1; }
+            actual=$(awk '/^(Signer #[0-9]+|V[0-9]+([.][0-9]+)? Signer( #[0-9]+)?):?[[:space:]]+certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/$arch.txt" | tr '[:upper:]' '[:lower:]' | sort -u)
+            [[ "$actual" == "$expected" ]] || { echo "::error::Expected exactly one matching APK signer for $arch"; exit 1; }
+            if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/$arch.txt"; then echo "::error::Unexpected debug signing certificate"; exit 1; fi
+            "$(dirname "$signer")/aapt" dump badging "$apk" > "$RUNNER_TEMP/$arch.badging"
+            sed -n '/^package:/p; /^native-code:/p' "$RUNNER_TEMP/$arch.badging"
+            grep -F "package: name='app.oceans.music.next' versionCode='80' versionName='0.7.0'" "$RUNNER_TEMP/$arch.badging" || { echo "::error::Unexpected package or version for $arch"; exit 1; }
+            cp "$apk" "verified/Oceans-v0.7.0-$arch.apk"
+          done
+          cd verified
+          sha256sum *.apk > SHA256SUMS
+          printf '%s\n' "$expected" > SIGNING-CERT-SHA256.txt
+          printf '%s\n' "$GITHUB_SHA" > SOURCE-COMMIT.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Oceans-v0.7.0-signed
+          path: verified/
+          if-no-files-found: error
+          compression-level: 0

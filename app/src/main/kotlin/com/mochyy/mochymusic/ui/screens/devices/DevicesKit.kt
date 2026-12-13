@@ -48,7 +48,8 @@ import com.mochyy.mochymusic.link.remote.RemoteControl
 import com.mochyy.mochymusic.ui.component.AppSwitch
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.pressBounce
-import com.mochyy.mochymusic.ui.player.menu.MenuRowSurface
+import com.mochyy.mochymusic.ui.oceans.OceanPanel
+import com.mochyy.mochymusic.ui.oceans.OceanCyan
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -149,7 +150,7 @@ internal fun PillButton(text: String, modifier: Modifier = Modifier, bright: Boo
         modifier = modifier
             .pressBounce(interaction, pressedScale = 0.95f)
             .clip(CircleShape)
-            .background(if (bright) Color.White else Color.White.copy(alpha = 0.12f))
+            .background(if (bright) OceanCyan else Color.White.copy(alpha = 0.12f))
             .clickable(interactionSource = interaction, indication = RemoteFocus, enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     )
@@ -164,7 +165,7 @@ internal fun SheetButton(text: String, modifier: Modifier = Modifier, bright: Bo
             .pressBounce(interaction, pressedScale = 0.97f)
             .height(50.dp)
             .clip(CircleShape)
-            .background(if (bright) Color.White else Color.White.copy(alpha = 0.26f))
+            .background(if (bright) OceanCyan else OceanPanel)
             .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -219,7 +220,7 @@ internal fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit
         modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(MenuRowSurface)
+            .background(OceanPanel)
             .padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) { content() }
@@ -246,3 +247,8 @@ internal fun ActionRow(text: String, danger: Boolean = false, enabled: Boolean =
             .padding(horizontal = 16.dp, vertical = 14.dp),
     )
 }
+
+// Only for device instructions inherited from the upstream translations.
+@Composable
+internal fun deviceText(@androidx.annotation.StringRes id: Int): String =
+    stringResource(id).replace("Mochy", "Oceans")

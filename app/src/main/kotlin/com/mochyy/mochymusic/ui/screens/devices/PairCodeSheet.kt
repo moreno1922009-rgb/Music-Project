@@ -163,7 +163,7 @@ private fun ColumnScope.PairCodeContent(link: DevicesLink, tv: LinkPeer?, onClos
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    state.note?.let { stringResource(it) }.orEmpty(),
+                    state.note?.let { deviceText(it) }.orEmpty(),
                     fontFamily = InterFontFamily,
                     fontSize = 13.sp,
                     color = if (state.isProblem) Color(0xFFFF8A80) else Muted,

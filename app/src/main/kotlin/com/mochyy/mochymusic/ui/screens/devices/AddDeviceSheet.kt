@@ -2,13 +2,11 @@
 
 package com.mochyy.mochymusic.ui.screens.devices
 
-import android.os.Build
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -35,15 +32,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,7 +60,9 @@ import com.mochyy.mochymusic.link.discoverPeers
 import com.mochyy.mochymusic.ui.component.PopupSheetHandle
 import com.mochyy.mochymusic.ui.component.PopupSheetState
 import com.mochyy.mochymusic.ui.component.TopToaster
-import com.mochyy.mochymusic.ui.player.menu.MenuRowSurface
+import com.mochyy.mochymusic.ui.oceans.OceanPanel
+import com.mochyy.mochymusic.ui.oceans.OceanCyan
+import com.mochyy.mochymusic.ui.oceans.OceanWave
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import kotlinx.coroutines.launch
 import com.mochyy.mochymusic.ui.component.sheetHandleRoom
@@ -105,20 +102,11 @@ private fun ColumnScope.AddDeviceContent(link: DevicesLink, sheets: PopupSheetSt
     }
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = sheetHandleRoom())) {
-        SheetTitle(stringResource(R.string.devices_add_title))
-        Spacer(Modifier.height(14.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(112.dp)
-                .clip(CardShape)
-                .background(MenuRowSurface),
-        ) {
-            LinkPicture(Modifier.fillMaxSize(), scale = 1.55f)
-        }
-
-        Spacer(Modifier.height(18.dp))
-        GroupLabel(stringResource(R.string.devices_pairing_code))
+        SheetTitle("Vincular con Oceans")
+        Spacer(Modifier.height(12.dp))
+        Text("Conecta ambos equipos a la misma red Wi-Fi. Escribe este código en el otro equipo o ingresa el suyo abajo.",
+            color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
+        Spacer(Modifier.height(16.dp))
         PairingCodeBlock(code)
 
         Spacer(Modifier.height(20.dp))
@@ -140,7 +128,7 @@ private fun ColumnScope.AddDeviceContent(link: DevicesLink, sheets: PopupSheetSt
         val note = attempt.state.note
         if (note != null) {
             Text(
-                stringResource(note),
+                deviceText(note),
                 fontFamily = InterFontFamily,
                 fontSize = 12.sp,
                 color = if (attempt.state.isProblem) Color(0xFFFF8A80) else Muted,
@@ -164,45 +152,17 @@ private fun ColumnScope.AddDeviceContent(link: DevicesLink, sheets: PopupSheetSt
     }
 }
 
-// this phone's code in big type, with a barcode strip made from it and a line saying which device it is
 @Composable
 private fun PairingCodeBlock(code: PairingCode?) {
     val digits = code?.code ?: "––––––"
-    Text(
-        digits.take(3) + "  " + digits.drop(3),
-        fontFamily = FontFamily.Monospace,
-        fontSize = 40.sp,
-        letterSpacing = 10.sp,
-        color = Color.White,
-        maxLines = 1,
-    )
-    Spacer(Modifier.height(8.dp))
-    val bars = remember(code?.code) { barsFor(digits + Build.MODEL.orEmpty()) }
-    Canvas(Modifier.width(220.dp).height(20.dp)) {
-        val unit = size.width / bars.sum()
-        var x = 0f
-        bars.forEachIndexed { index, width ->
-            if (index % 2 == 0) drawRect(Color.White.copy(alpha = 0.85f), Offset(x, 0f), Size(width * unit, size.height))
-            x += width * unit
-        }
-    }
-    Spacer(Modifier.height(4.dp))
-    val caption = listOfNotNull(
-        digits.take(3) + " " + digits.drop(3),
-        "ANDROID ${Build.VERSION.RELEASE}",
-        code?.deviceName?.uppercase(),
-        code?.address,
-    ).joinToString("  ·  ")
-    Text(caption, fontFamily = FontFamily.Monospace, fontSize = 9.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-// bar and gap widths, one to three units each, worked out from the characters so every code draws its own strip
-private fun barsFor(seed: String): List<Int> = buildList {
-    seed.forEach { char ->
-        val bits = char.code
-        add(1 + (bits and 1) + (bits shr 3 and 1))
-        add(1 + (bits shr 1 and 1))
-        add(1 + (bits shr 2 and 1))
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(OceanPanel).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        GroupLabel(stringResource(R.string.devices_pairing_code))
+        Text(digits.take(3) + " " + digits.drop(3), fontFamily = FontFamily.Monospace,
+            fontSize = 32.sp, letterSpacing = 2.sp, color = OceanCyan)
+        OceanWave(Modifier.fillMaxWidth().height(34.dp))
+        if (code != null) Text(listOfNotNull(code.deviceName, code.address).joinToString(" · "),
+            color = Color.White, fontSize = 13.sp)
     }
 }
 
@@ -219,13 +179,13 @@ private fun LookingRow() {
         Modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(MenuRowSurface)
+            .background(OceanPanel)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.devices_looking), fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
-            Text(stringResource(R.string.devices_looking_detail), fontFamily = InterFontFamily, fontSize = 12.sp, lineHeight = 16.sp, color = Muted)
+            Text("Abre Vincular con código en el otro equipo.", fontFamily = InterFontFamily, fontSize = 12.sp, lineHeight = 16.sp, color = Muted)
         }
         Spacer(Modifier.width(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -250,7 +210,7 @@ private fun DetectedRow(peer: LinkPeer, onConnect: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(MenuRowSurface)
+            .background(OceanPanel)
             .clickable(onClick = onConnect)
             .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -283,7 +243,7 @@ private fun EnterCodeField(enabled: Boolean, onCode: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(CircleShape)
-            .background(MenuRowSurface)
+            .background(OceanPanel)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         decorationBox = { inner ->
             if (code.isEmpty()) {

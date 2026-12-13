@@ -23,6 +23,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -52,7 +54,7 @@ private enum class PlayerPanel { Cover, Video, Lyrics, Queue }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
+internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMotion: OceansCoverMotion) {
     val connection = LocalPlayerConnection.current ?: return
     val track by connection.uiState.trackInfo.collectAsState()
     val transport by connection.uiState.transportState.collectAsState()
@@ -105,9 +107,18 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
         nav.navigate(route) { launchSingleTop = true }
     }
 
+    val sharedCover = oceansNavigationMillis() > 0 && panel == PlayerPanel.Cover &&
+        playerStyle == OceansPlayerStyle.Default && coverMotion.dock != null
+    DisposableEffect(coverMotion) {
+        onDispose {
+            coverMotion.sheet = null
+            coverMotion.target = null
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
     BottomSheet(state = state, collapsedContent = {}, dragsWhenOpen = { panel == PlayerPanel.Cover || panel == PlayerPanel.Video }) {
         val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-        BoxWithConstraints(Modifier.fillMaxSize().background(OceanNavy)) {
+        BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { coverMotion.sheet = it }.background(OceanNavy)) {
             val wide = maxWidth >= 700.dp && maxWidth > maxHeight
             if (panel != PlayerPanel.Video && artworkTheme && background in listOf(PlayerBackgroundStyle.AMBIENT, PlayerBackgroundStyle.COVER_GRADIENT)) {
                 Crossfade(track.thumbnailUrl, Modifier.matchParentSize().then(if (noBlur) Modifier else Modifier.blur(35.dp)),
@@ -141,7 +152,12 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     val coverSize = minOf(if (wide) maxWidth * 0.44f else maxWidth, maxHeight, 460.dp).coerceAtLeast(0.dp)
                     val artwork: @Composable () -> Unit = {
-                        Crossfade(track.thumbnailUrl, Modifier.size(coverSize).clip(RoundedCornerShape(20.dp)),
+                        val placement = if (sharedCover) Modifier.onGloballyPositioned(coverMotion::measureCover)
+                            .graphicsLayer {
+                                alpha = if ((coverMotion.target?.width ?: 0f) > 0f &&
+                                    state.progress < 1f) 0f else 1f
+                            } else Modifier
+                        Crossfade(track.thumbnailUrl, Modifier.size(coverSize).then(placement).clip(RoundedCornerShape(20.dp)),
                             animationSpec = tween(duration), label = "oceans-player-cover") { art ->
                             OceanCover(art, Modifier.fillMaxSize())
                         }
@@ -279,6 +295,8 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController) {
             }
             if (motion && foreground && state.isExpandedOrExpanding) LikeBurstOverlay(like, Modifier.matchParentSize())
         }
+    }
+        if (sharedCover) OceansMovingCover(coverMotion, state, track.thumbnailUrl)
     }
     editingShortcut?.let { index ->
         AlertDialog(onDismissRequest = { editingShortcut = null }, title = { Text("Accesos rápidos") },

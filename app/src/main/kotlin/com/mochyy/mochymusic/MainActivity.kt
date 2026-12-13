@@ -1047,10 +1047,14 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 if (currentRoute != "wrapped" && currentRoute != "update" && !hideAppChrome.value && !hideOceansChrome) {
+                                    val coverMotion = remember(playerBottomSheetState, LocalConfiguration.current.orientation, oceansTablet) {
+                                        com.mochyy.mochymusic.ui.oceans.OceansCoverMotion()
+                                    }
                                     if (showPlayerSheet) {
-                                        OceansPlayer(playerBottomSheetState, navController)
+                                        OceansPlayer(playerBottomSheetState, navController, coverMotion)
                                     } else {
                                         OceansDock(
+                                            coverMotion = coverMotion,
                                             player = playerConnection,
                                             wide = oceansTablet,
                                             showPlayback = dockHasTrack,
