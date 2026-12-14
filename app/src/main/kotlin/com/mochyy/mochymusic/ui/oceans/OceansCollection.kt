@@ -358,7 +358,7 @@ internal fun OceanPlaylistCover(title: String, artwork: String?, showTitle: Bool
         if (!artwork.isNullOrBlank()) OceanCover(artwork, Modifier.matchParentSize())
         else OceanArtwork(Modifier.matchParentSize(), title.hashCode())
         if (showTitle) {
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, OceanInk))))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, OceanDeepInk))))
             Text(title, Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium, color = Color.White,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

@@ -40,7 +40,7 @@ internal fun OceansPass(name: String, number: Long?, avatar: String?) {
                 translationY = (1f - reveal.value) * 22.dp.toPx()
                 rotationX = 24f * (1f - reveal.value)
                 rotationZ = -5f * (1f - reveal.value)
-            }.clip(shape).background(Brush.linearGradient(listOf(OceanInk, OceanCyan, OceanInk)))
+            }.clip(shape).background(Brush.linearGradient(listOf(OceanDeepInk, OceanCyan, OceanDeepInk)))
                 .border(1.dp, accent.copy(alpha = .32f), shape),
         ) {
             Canvas(Modifier.matchParentSize()) {
@@ -57,7 +57,7 @@ internal fun OceansPass(name: String, number: Long?, avatar: String?) {
                         h * (.34f + .28f * t), w, h * (.45f + .27f * t))
                     drawPath(path, accent.copy(alpha = .20f + .32f * t), style = Stroke(.8.dp.toPx()))
                 }
-                drawRect(Brush.horizontalGradient(listOf(OceanInk.copy(alpha = .52f), Color.Transparent)))
+                drawRect(Brush.horizontalGradient(listOf(OceanDeepInk.copy(alpha = .52f), Color.Transparent)))
             }
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

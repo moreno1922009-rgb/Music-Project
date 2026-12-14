@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.res.painterResource
 import com.mochyy.mochymusic.R
 import androidx.compose.ui.platform.LocalUriHandler
@@ -55,7 +57,7 @@ internal fun OceansSettings(nav: NavController) {
         item(key = "profile") {
             OceansSettingsGroup("Perfil y diseño") {
                 OceansSettingsLink(R.drawable.person, "Gustos musicales", "Edita tus artistas y géneros") { nav.navigate(OceansTasteRoute) }
-                OceansSettingsLink(R.drawable.palette, "Personalización avanzada", "Paletas, fondo, letras y movimiento") {
+                OceansSettingsLink(R.drawable.palette, "Personalización", "Paletas, fondo, letras y movimiento") {
                     nav.navigate(OceansPersonalizationRoute)
                 }
             }
@@ -106,7 +108,7 @@ internal fun OceansPersonalization(nav: NavController) {
     val (playerStyle, setPlayerStyle) = rememberEnumPreference(OceansPlayerStyleKey, OceansPlayerStyle.Default)
     val (lyricsStyle, setLyricsStyle) = rememberEnumPreference(OceansLyricStyleKey, OceansLyricStyle.Classic)
     val phase by animateFloatAsState(palette.ordinal.toFloat(), tween(oceansNavigationMillis()), label = "palette-preview")
-    OceanPage("Personalización avanzada", back = { nav.navigateUp() }) {
+    OceanPage("Personalización", back = { nav.navigateUp() }) {
         item {
             OceanWave(Modifier.fillMaxWidth().height(70.dp), amplitude = 0.22f) { phase * 1.4f }
             OceanSection("Estilo del reproductor")
@@ -115,6 +117,8 @@ internal fun OceansPersonalization(nav: NavController) {
                     RadioButton(selected = playerStyle == style, onClick = { setPlayerStyle(style) })
                 }
             }
+        }
+        item {
             OceanSection("Estilo de letras")
             androidx.compose.material3.Text(
                 when (lyricsStyle) {
@@ -131,6 +135,8 @@ internal fun OceansPersonalization(nav: NavController) {
                     RadioButton(selected = lyricsStyle == style, onClick = { setLyricsStyle(style) })
                 }
             }
+        }
+        item {
             OceanSection("Paleta de Oceans")
         }
         items(OceansPalette.entries.size) { index ->
@@ -211,13 +217,84 @@ internal fun OceansAbout(nav: NavController) {
         item { OceanRow("Proyecto original", "Mochy Music de realidkroo · GPL-3.0", onClick = {
             links.openUri("https://github.com/realidkroo/mochy-music")
         }) }
-        item { OceanRow("Creadores de Oceans", "Daner y Lucas", icon = R.drawable.person) }
-        item { OceanRow("Código de Oceans", "GitHub", onClick = { links.openUri("https://github.com/moreno1922009-rgb/Music-Project") }) }
+        item {
+            OceansDeveloperTeam(
+                onOpenCode = { links.openUri("https://github.com/moreno1922009-rgb/Music-Project") },
+            )
+        }
         item { OceanRow("Licencia GPL-3.0", "Avisos originales y licencia del código", onClick = {
             links.openUri("https://github.com/moreno1922009-rgb/Music-Project/blob/oceans/v0.2.0-tablet/LICENSE")
         }) }
         item { OceanRow("Licencias y avisos", "Autores del código y de los recursos", onClick = {
             links.openUri("https://github.com/moreno1922009-rgb/Music-Project/blob/oceans/v0.2.0-tablet/NOTICE")
         }) }
+    }
+}
+
+@Composable
+private fun OceansDeveloperTeam(onOpenCode: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val links = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Creadores de Oceans", style = MaterialTheme.typography.titleLarge)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = colors.surfaceContainerLowest,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Column {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(84.dp)
+                        .background(Brush.horizontalGradient(listOf(colors.primaryContainer, colors.surface))),
+                ) {
+                    OceanWave(Modifier.matchParentSize())
+                    OceansWaveMark(Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(34.dp))
+                }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DeveloperCard(
+                        name = "Daner Moreno",
+                        onWhatsApp = { links.openUri("https://wa.me/573147041697") },
+                        onInstagram = { links.openUri("https://www.instagram.com/danerbrx/") },
+                    )
+                    DeveloperCard(
+                        name = "Lucas Morelo",
+                        onWhatsApp = { links.openUri("https://wa.me/573246078431") },
+                        onInstagram = { links.openUri("https://www.instagram.com/lucasdavidmv/") },
+                    )
+                    OutlinedButton(onClick = onOpenCode, modifier = Modifier.fillMaxWidth()) {
+                        Text("Código de Oceans en GitHub")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeveloperCard(name: String, onWhatsApp: () -> Unit, onInstagram: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(shape = CircleShape, color = colors.primaryContainer) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            name.take(1),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onPrimaryContainer,
+                        )
+                    }
+                }
+                Text(name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = onWhatsApp) { Text("WhatsApp") }
+                TextButton(onClick = onInstagram) { Text("Instagram") }
+            }
+        }
     }
 }

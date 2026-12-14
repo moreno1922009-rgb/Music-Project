@@ -552,7 +552,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val useDarkTheme = false
+        val (oceansPalette) = com.mochyy.mochymusic.utils.rememberEnumPreference(
+            com.mochyy.mochymusic.ui.oceans.OceansPaletteKey,
+            com.mochyy.mochymusic.ui.oceans.OceansPalette.Azul,
+        )
+        val useDarkTheme = oceansPalette.dark
 
         LaunchedEffect(useDarkTheme) {
             setSystemBarAppearance(useDarkTheme)
@@ -616,14 +620,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val (oceansPalette) = com.mochyy.mochymusic.utils.rememberEnumPreference(
-            com.mochyy.mochymusic.ui.oceans.OceansPaletteKey,
-            com.mochyy.mochymusic.ui.oceans.OceansPalette.Azul,
-        )
         MochyTheme(
             darkTheme = useDarkTheme,
             pureBlack = pureBlack,
             lightPalette = oceansPalette.colors,
+            darkPalette = oceansPalette.colors,
         ) {
             BoxWithConstraints(
                 modifier = Modifier

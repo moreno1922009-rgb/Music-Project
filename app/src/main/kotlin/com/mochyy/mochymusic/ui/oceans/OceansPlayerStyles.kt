@@ -35,7 +35,20 @@ internal val OceansShortcutLeftKey = stringPreferencesKey("oceans_shortcut_left"
 internal val OceansShortcutRightKey = stringPreferencesKey("oceans_shortcut_right")
 
 internal enum class OceansPlayerStyle(val label: String) {
-    Default("Default"), Vintage("Vintage"), Stage("Escenario"), Pulse("Pulso"),
+    Default("Default"), Vintage("Vintage · Surco"), Stage("Escenario"), Pulse("Pulso"),
+    Coral("Coral"), Abisal("Abisal"), Frequency("Frecuencia"), Verse("Verso"), Prism("Prisma"),
+    ;
+
+    val palette: OceansPalette?
+        get() = when (this) {
+            Coral -> OceansPalette.Coral
+            Vintage -> OceansPalette.Dorado
+            Abisal -> OceansPalette.Medianoche
+            Frequency -> OceansPalette.Aurora
+            Verse -> OceansPalette.Violeta
+            Prism -> OceansPalette.Prisma
+            else -> null
+        }
 }
 
 enum class OceansLyricStyle(val label: String) {
@@ -114,13 +127,13 @@ internal fun OceansVinyl(connection: PlayerConnection, artwork: String?, mediaId
 }
 
 @Composable
-internal fun OceansPulse(artwork: String?, playing: Boolean) {
+internal fun OceansPulse(artwork: String?, playing: Boolean, spectrumOnly: Boolean = false) {
     val spectrum = rememberLabSpectrum(32)
     val hidden = rememberUpdatedState(!playing)
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         val side = minOf(maxWidth * .70f, maxHeight * .63f)
-        OceanCover(artwork, Modifier.align(Alignment.TopCenter).size(side).clip(RoundedCornerShape(20.dp)))
-        LabBars(spectrum, hidden, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.30f),
+        if (!spectrumOnly) OceanCover(artwork, Modifier.align(Alignment.TopCenter).size(side).clip(RoundedCornerShape(20.dp)))
+        LabBars(spectrum, hidden, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (spectrumOnly) .85f else .30f),
             color = OceanCyan, resolution = .9f, fill = .60f)
     }
 }
