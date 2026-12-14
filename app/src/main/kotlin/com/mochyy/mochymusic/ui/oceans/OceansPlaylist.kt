@@ -173,7 +173,7 @@ internal fun OceanTrackActions(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) { Text("Opciones") }
+        DockButton(R.drawable.more_vert, "Opciones de canción", { open = true })
         DropdownMenu(open, { open = false }, containerColor = OceanPanel) {
             DropdownMenuItem(text = { Text("Reproducir después") }, onClick = { open = false; onNext() })
             DropdownMenuItem(text = { Text("Añadir a la cola") }, onClick = { open = false; onQueue() })

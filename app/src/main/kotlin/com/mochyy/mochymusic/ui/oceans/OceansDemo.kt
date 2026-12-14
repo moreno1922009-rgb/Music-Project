@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun OceansDemo(modifier: Modifier = Modifier) {
+internal fun OceansDemo(modifier: Modifier = Modifier, label: String? = null) {
     val context = LocalContext.current
     val player = LocalPlayerConnection.current
     val database = LocalDatabase.current
@@ -82,6 +82,6 @@ internal fun OceansDemo(modifier: Modifier = Modifier) {
             }
         },
     ) {
-        Text(stringResource(if (failed) R.string.oceans_demo_error else R.string.oceans_demo))
+        Text(if (failed) stringResource(R.string.oceans_demo_error) else label ?: stringResource(R.string.oceans_demo))
     }
 }

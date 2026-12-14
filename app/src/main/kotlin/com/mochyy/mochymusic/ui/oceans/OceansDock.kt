@@ -4,9 +4,12 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.animation.Crossfade
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -36,8 +39,7 @@ import androidx.media3.common.Player
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.LocalGlassState
-import com.mochyy.mochymusic.constants.AnimationSpeedKey
-import com.mochyy.mochymusic.constants.EnableElementBlurAnimatorKey
+import com.mochyy.mochymusic.ui.utils.AppMotion
 import com.mochyy.mochymusic.ui.component.GlassPillBackground
 import com.mochyy.mochymusic.playback.PlayerConnection
 import com.mochyy.mochymusic.ui.player.models.TrackInfo
@@ -75,8 +77,8 @@ internal fun OceansDock(
         OceansNavigationGlass(Modifier.matchParentSize(), sampleBackdrop = true)
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         if (showPlayback && player != null) {
-            val track by player.uiState.trackInfo.collectAsState()
-            val transport by player.uiState.transportState.collectAsState()
+            val track by player.uiState.trackInfo.collectAsStateWithLifecycle()
+            val transport by player.uiState.transportState.collectAsStateWithLifecycle()
             if (!wide) OceansWaveProgress(player, track.mediaId)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
             val fullControls = wide && maxWidth >= 680.dp
@@ -89,10 +91,9 @@ internal fun OceansDock(
                     DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
                         if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", player::toggleLike,
                         tint = if (track.liked) OceanCyan else Color.White)
-                    val progress by player.progressState.collectAsState()
-                    Text(makeTimeString(progress.position.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
+                    OceanTimestamp(player, total = false)
                     OceansWaveProgress(player, track.mediaId, Modifier.weight(1.4f))
-                    Text(makeTimeString(progress.duration.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
+                    OceanTimestamp(player, total = true)
                 }
                 if (fullControls) DockButton(R.drawable.shuffle, "Aleatorio", {
                     player.player.shuffleModeEnabled = !transport.shuffleModeEnabled
@@ -124,10 +125,10 @@ internal fun OceansDock(
                     val chosen = screens.indexOfFirst { it.route == selectedRoute }
                     val indicator by animateDpAsState(span * chosen.coerceAtLeast(0), tween(millis), label = "oceans-tab-offset")
                     if (chosen >= 0) {
-                        val shape = RoundedCornerShape(19.dp)
-                        Box(Modifier.offset(x = indicator).width(span).fillMaxHeight().padding(5.dp)
-                            .background(Brush.verticalGradient(listOf(OceanCyan.copy(alpha = 0.29f), Color.White.copy(alpha = 0.07f))), shape)
-                            .border(1.dp, OceanCyan.copy(alpha = 0.45f), shape))
+                        val shape = CircleShape
+                        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(indicator.roundToPx(), 0) }
+                            .width(span).height(3.dp).padding(horizontal = span * .30f)
+                            .background(OceanCyan, shape))
                     }
                     Row(Modifier.fillMaxSize()) {
                         screens.forEach { screen ->
@@ -156,22 +157,24 @@ private fun DockTrack(track: TrackInfo, onExpand: () -> Unit, modifier: Modifier
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OceanCover(track.thumbnailUrl, Modifier.size(46.dp).onGloballyPositioned(coverMotion::measureDock))
+        OceanCover(track.thumbnailUrl, Modifier.size(48.dp).onGloballyPositioned(coverMotion::measureDock))
         Column(Modifier.weight(1f).padding(end = 6.dp)) {
             Text(track.title.ifBlank { "Reproductor" }, style = MaterialTheme.typography.titleSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (track.artist.isNotBlank()) Text(track.artist, color = Color(0xFFA6B9D1),
+            if (track.artist.isNotBlank()) Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-internal fun DockPlayPause(transport: TransportState, onClick: () -> Unit) {
-    IconButton(onClick, modifier = Modifier.size(48.dp)) {
-        Box(Modifier.size(42.dp).background(OceanCyan, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(if (transport.isPlaying) R.drawable.pause else R.drawable.play),
-                if (transport.isPlaying) "Pausar" else "Reproducir", tint = OceanNavy, modifier = Modifier.size(23.dp))
+internal fun DockPlayPause(transport: TransportState, onClick: () -> Unit, large: Boolean = false) {
+    val millis = oceansNavigationMillis()
+    FilledIconButton(onClick, modifier = Modifier.size(if (large) 68.dp else 48.dp), shape = CircleShape) {
+        Crossfade(transport.isPlaying, animationSpec = tween(millis / 2), label = "oceans-play-pause") { playing ->
+            Icon(painterResource(if (playing) R.drawable.pause else R.drawable.play),
+                if (playing) "Pausar" else "Reproducir", tint = OceanNavy,
+                modifier = Modifier.size(if (large) 31.dp else 21.dp))
         }
     }
 }
@@ -192,25 +195,22 @@ private fun DockTab(screen: Screens, active: Boolean, onSelect: () -> Unit, modi
         Screens.Library -> R.drawable.queue_music to "Biblioteca"
         Screens.Settings -> R.drawable.settings to "Ajustes"
     }
-    val color by animateColorAsState(if (active) OceanCyan else Color(0xFFA6B9D1), tween(millis), label = "dock-tab")
+    val color by animateColorAsState(if (active) OceanCyan else MaterialTheme.colorScheme.onSurfaceVariant, tween(millis), label = "dock-tab")
     val scale by animateFloatAsState(if (active) 1.12f else 1f, tween(millis), label = "dock-icon")
     Column(
         modifier.fillMaxHeight().clickable(onClick = onSelect).semantics { selected = active },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(21.dp).graphicsLayer { scaleX = scale; scaleY = scale })
-        Text(label, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = color, style = MaterialTheme.typography.labelMedium, fontSize = 12.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 internal fun oceansNavigationMillis(): Int {
-    val (motion) = rememberPreference(EnableElementBlurAnimatorKey, true)
-    val (speed) = rememberPreference(AnimationSpeedKey, 1f)
-    val systemMotion = android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled()
-    return if (motion && systemMotion) {
-        (260 / speed.coerceIn(0.5f, 2f)).toInt()
-    } else 0
+    // MainActivity's window recomposer already applies both user and Android speed.
+    return if (AppMotion.durationScale.scaleFactor > 0f) 240 else 0
 }
 
 @Composable
@@ -222,33 +222,48 @@ internal fun OceansNavigationGlass(modifier: Modifier, sampleBackdrop: Boolean) 
                 foundationColor = OceanNavy, modifier = Modifier.matchParentSize())
         }
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-            OceanCyan.copy(alpha = 0.18f), Color.Transparent, OceanCyan.copy(alpha = 0.06f),
+            OceanPanel.copy(alpha = .85f), OceanNavy.copy(alpha = .7f), OceanNavy,
         ))))
     }
 }
 
 @Composable
-internal fun OceansWaveProgress(player: PlayerConnection, mediaId: String, modifier: Modifier = Modifier) {
+internal fun OceansWaveProgress(player: PlayerConnection, mediaId: String, modifier: Modifier = Modifier, expanded: Boolean = false) {
     val accent = OceanCyan
-    val progress by player.progressState.collectAsState()
+    val progress by player.progressState.collectAsStateWithLifecycle()
     var pending by remember(mediaId) { mutableStateOf<Float?>(null) }
-    val duration = progress.duration
-    val fraction = (pending ?: if (duration > 0) progress.position.toFloat() / duration else 0f).coerceIn(0f, 1f)
-    Box(modifier.fillMaxWidth().height(28.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
+    val duration by remember(player) { derivedStateOf { progress.duration } }
+    val fraction by remember(player, mediaId) {
+        derivedStateOf {
+            val state = progress
+            (pending ?: if (state.duration > 0) state.position.toFloat() / state.duration else 0f).coerceIn(0f, 1f)
+        }
+    }
+    val unplayed = MaterialTheme.colorScheme.outline
+    Box(modifier.fillMaxWidth().height(if (expanded) 48.dp else 28.dp)
+        .padding(horizontal = if (expanded) 0.dp else 12.dp), contentAlignment = Alignment.Center) {
+        Spacer(Modifier.fillMaxSize().drawWithCache {
             val margin = 10.dp.toPx()
             val width = (size.width - 2 * margin).coerceAtLeast(0f)
-            fun y(x: Float): Float = center.y + sin(x * 14f) * 2.6.dp.toPx()
+            val height = (if (expanded) 3.5.dp else 1.6.dp).toPx()
+            fun y(x: Float): Float = size.height / 2 + sin(x * 14f) * height
             val wave = Path()
             for (i in 0..80) {
                 val t = i / 80f
                 if (i == 0) wave.moveTo(margin, y(t)) else wave.lineTo(margin + width * t, y(t))
             }
-            drawPath(wave, Color(0xFF426B84), style = Stroke(1.5.dp.toPx()))
-            val x = margin + width * fraction
-            clipRect(right = x) { drawPath(wave, accent, style = Stroke(2.dp.toPx())) }
-            if (duration > 0) drawCircle(accent, radius = 3.5.dp.toPx(), center = Offset(x, y(fraction)))
-        }
+            val line = Stroke(if (expanded) 3.dp.toPx() else 2.dp.toPx())
+            onDrawBehind {
+                drawPath(wave, unplayed, style = line)
+                val x = margin + width * fraction
+                clipRect(right = x) { drawPath(wave, accent, style = line) }
+                if (duration > 0) {
+                    val point = Offset(x, y(fraction))
+                    if (pending != null) drawCircle(accent.copy(alpha = .22f), 13.dp.toPx(), point)
+                    drawCircle(accent, (if (expanded) 6.dp else 3.5.dp).toPx(), point)
+                }
+            }
+        })
         Slider(
             value = fraction,
             onValueChange = { pending = it },
@@ -265,4 +280,13 @@ internal fun OceansWaveProgress(player: PlayerConnection, mediaId: String, modif
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Progreso de reproducción" },
         )
     }
+}
+
+@Composable
+internal fun OceanTimestamp(player: PlayerConnection, total: Boolean) {
+    val progress by player.progressState.collectAsStateWithLifecycle()
+    val seconds by remember(player, total) {
+        derivedStateOf { (if (total) progress.duration else progress.position).coerceAtLeast(0L) / 1000L }
+    }
+    Text(makeTimeString(seconds * 1000L), style = MaterialTheme.typography.labelMedium)
 }

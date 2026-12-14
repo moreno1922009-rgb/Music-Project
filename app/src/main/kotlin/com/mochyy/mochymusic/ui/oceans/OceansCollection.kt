@@ -1,6 +1,15 @@
 package com.mochyy.mochymusic.ui.oceans
 
 import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mochyy.mochymusic.R
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,15 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import com.mochyy.mochymusic.account.OceansSupabase
-import com.mochyy.mochymusic.utils.dataStore
-import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,11 +46,6 @@ import com.mochyy.mochymusic.ui.menu.SongMenu
 import com.mochyy.mochymusic.db.entities.PlaylistEntity
 import com.mochyy.mochymusic.db.entities.Song
 import com.mochyy.mochymusic.extensions.toMediaItem
-import com.mochyy.mochymusic.models.toMediaMetadata
-import com.mochyy.mochymusic.playback.queues.YouTubeQueue
-import com.mochyy.mochymusic.ui.menu.YouTubeSongMenu
-import com.mochyy.mochymusic.viewmodels.HomeViewModel
-import com.music.innertube.models.SongItem
 import com.mochyy.mochymusic.playback.PlayerConnection
 import com.mochyy.mochymusic.playback.queues.ListQueue
 import com.mochyy.mochymusic.ui.component.navigateToTab
@@ -60,99 +56,144 @@ import com.mochyy.mochymusic.ui.screens.settings.importsync.ImportSyncRoute
 internal fun OceansLibrary(nav: NavController) {
     val db = LocalDatabase.current
     val player = LocalPlayerConnection.current
-    val saved by remember(db) { db.likedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
-    val lists by remember(db) { db.playlistsByCreateDateAsc() }.collectAsState(initial = emptyList())
+    val saved by remember(db) { db.likedSongsByCreateDateAsc() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val lists by remember(db) { db.playlistsByCreateDateAsc() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val downloads by remember(db) { db.downloadedSongsByCreateDateAsc() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val currentId = player?.uiState?.trackInfo?.collectAsStateWithLifecycle()?.value?.mediaId
     var tab by rememberSaveable { mutableStateOf("Favoritos") }
-    val downloads by remember(db) { db.downloadedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
     var creating by rememberSaveable { mutableStateOf(false) }
     var newPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
     var alphabetical by rememberSaveable { mutableStateOf(false) }
+    var browse by remember { mutableStateOf(false) }
     val libraryFilter = filter.trim()
-    val columns = if (isOceansTablet() && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1050) 3 else 2
-    OceanPage("Biblioteca", heading = {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Biblioteca", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-            Button(onClick = { tab = "Playlists"; creating = true }) { Text("+ Nueva") }
+    val showLists = tab == "Playlists"
+    val source = when (tab) {
+        "Descargas" -> downloads
+        "Favoritos" -> saved
+        else -> emptyList()
+    }
+    val tracks = remember(source, libraryFilter, alphabetical) {
+        val matches = if (libraryFilter.isEmpty()) source else source.filter { song ->
+            song.title.contains(libraryFilter, ignoreCase = true) ||
+                song.artists.any { it.name.contains(libraryFilter, ignoreCase = true) }
         }
-    }) {
-        item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Favoritos", "Playlists", "Descargas").forEach { label ->
-                    FilterChip(selected = tab == label, onClick = { tab = label }, label = { Text(label) })
+        if (alphabetical) matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+        else matches.asReversed()
+    }
+    val ordered = remember(lists, showLists, libraryFilter, alphabetical) {
+        val matches = if (!showLists) emptyList() else lists.filter { it.title.contains(libraryFilter, ignoreCase = true) }
+        if (alphabetical) matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+        else matches.asReversed()
+    }
+    val millis = oceansNavigationMillis()
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    fun select(label: String) {
+        if (tab != label) {
+            filter = ""
+            tab = label
+            scope.launch { state.scrollToItem(0) }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = ((maxWidth.value - 28) / 164).toInt().coerceIn(2, 6)
+        val rows = remember(ordered, columns) { ordered.chunked(columns) }
+        OceanPage("Biblioteca", state = state, heading = {
+            OceanHeading("Biblioteca") {
+                FilledTonalIconButton(onClick = { select("Playlists"); creating = true }) {
+                    Icon(painterResource(R.drawable.add), "Nueva playlist")
                 }
-                TextButton(onClick = { nav.navigate(ImportSyncRoute) }) { Text("Importar") }
-            }
-        }
-        item {
-            OutlinedTextField(
-                value = filter,
-                onValueChange = { filter = it.take(120) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Buscar en $tab") },
-                singleLine = true,
-                trailingIcon = {
-                    if (filter.isNotEmpty()) TextButton(onClick = { filter = "" }) { Text("Limpiar") }
-                },
-            )
-        }
-        if (tab == "Playlists") {
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    OceanSection("Mis playlists")
-                    Text("${lists.size} listas", style = MaterialTheme.typography.labelMedium)
-                }
-            }
-            if (lists.isNotEmpty()) item {
-                FilterChip(alphabetical, { alphabetical = !alphabetical },
-                    label = { Text(if (alphabetical) "Orden alfabético" else "Más recientes primero") })
-            }
-            val matches = lists.filter { it.title.contains(libraryFilter, ignoreCase = true) }
-            val ordered = if (alphabetical) matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-                else matches.asReversed()
-            if (lists.isEmpty()) item { OceanRow("Todavía no hay playlists", "Crea una lista o importa tu música.") }
-            else if (ordered.isEmpty()) item { OceanRow("Ninguna playlist coincide") }
-            itemsIndexed(ordered.chunked(columns)) { _, row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { list ->
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable {
-                            nav.navigate("oceans_playlist/${list.id}")
-                        }) {
-                            if (list.id == newPlaylistId) NewlyCreatedCover(list.title, list.thumbnailUrl)
-                            else OceanPlaylistCover(list.title, list.thumbnailUrl)
-                            Text(list.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                            Text("${list.songCount} canciones", style = MaterialTheme.typography.bodySmall)
+                Box {
+                    DockButton(R.drawable.more_horiz, "Explorar o importar música", { browse = true })
+                    DropdownMenu(browse, { browse = false }, containerColor = OceanPanel) {
+                        listOf(
+                            Triple("Canciones", R.drawable.music_note, "library/songs"),
+                            Triple("Álbumes", R.drawable.album, "library/albums"),
+                            Triple("Artistas", R.drawable.artist, "library/artists"),
+                            Triple("Importar", R.drawable.sync, ImportSyncRoute),
+                        ).forEach { (label, icon, route) ->
+                            DropdownMenuItem(text = { Text(label) },
+                                leadingIcon = { Icon(painterResource(icon), null) },
+                                onClick = { browse = false; nav.navigate(route) })
                         }
                     }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-        } else {
-            val tracks = (if (tab == "Descargas") downloads else saved).asReversed().filter { song ->
-                song.song.title.contains(libraryFilter, ignoreCase = true) ||
-                    song.artists.any { it.name.contains(libraryFilter, ignoreCase = true) }
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LibraryTab("Favoritos", saved.size, R.drawable.favorite, tab, millis, ::select)
+                LibraryTab("Playlists", lists.size, R.drawable.queue_music, tab, millis, ::select)
+                LibraryTab("Descargas", downloads.size, R.drawable.download, tab, millis, ::select)
             }
-            if (tracks.isEmpty()) item {
-                when {
-                    libraryFilter.isNotEmpty() -> OceanRow("Ninguna canción coincide")
-                    tab == "Descargas" -> OceanRow("Aún no hay descargas", "Descarga canciones para escucharlas sin conexión.")
-                    else -> OceanRow("Aún no hay favoritos", "Marca una canción con el corazón del reproductor.")
+        }) {
+            item(key = "library_search") {
+                TextField(
+                    value = filter, onValueChange = { filter = it.take(120) },
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                    leadingIcon = { Icon(painterResource(R.drawable.search_outline), null) },
+                    placeholder = { Text("Buscar en ${tab.lowercase()}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    singleLine = true, colors = oceanFieldColors(),
+                    trailingIcon = {
+                        if (filter.isNotEmpty()) DockButton(R.drawable.close, "Limpiar búsqueda", { filter = "" })
+                    },
+                )
+            }
+            item(key = "library_actions") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { alphabetical = !alphabetical }, contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.widthIn(max = 150.dp)) {
+                        Icon(painterResource(if (alphabetical) R.drawable.arrow_upward else R.drawable.history), null, Modifier.size(18.dp))
+                        Text(if (alphabetical) "Alfabético" else "Recientes", Modifier.padding(start = 6.dp),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (!showLists && tracks.isNotEmpty() && player != null) {
+                        DockButton(R.drawable.shuffle, "Reproducir en aleatorio", {
+                            player.playQueue(ListQueue(tab, tracks.shuffled().map { it.toMediaItem() }, 0))
+                        })
+                        FilledIconButton(onClick = { player.playQueue(ListQueue(tab, tracks.map { it.toMediaItem() }, 0)) }) {
+                            Icon(painterResource(R.drawable.play), "Reproducir selección", Modifier.size(19.dp))
+                        }
+                    }
                 }
-            } else if (player != null) item {
-                TextButton(onClick = {
-                    player.playQueue(ListQueue(tab, tracks.shuffled().map { it.toMediaItem() }, 0))
-                }) { Text("Reproducir en aleatorio") }
             }
-            itemsIndexed(tracks, key = { _, song -> song.song.id }) { index, song ->
-                OceanSong(song, player, nav) { player?.playQueue(ListQueue(tab, tracks.map { it.toMediaItem() }, index)) }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { nav.navigate("library/songs") }) { Text("Canciones") }
-                TextButton(onClick = { nav.navigate("library/albums") }) { Text("Álbumes") }
-                TextButton(onClick = { nav.navigate("library/artists") }) { Text("Artistas") }
+            if (showLists) {
+                if (lists.isEmpty()) item {
+                    LibraryEmpty(R.drawable.queue_music, "Tu primera playlist", "Elige una portada y reúne tus canciones.",
+                        "Nueva playlist") { creating = true }
+                } else if (ordered.isEmpty()) item { OceanRow("Ninguna playlist coincide") }
+                itemsIndexed(rows, key = { _, row -> "lists-" + row.first().id }) { _, row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { list ->
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable {
+                                nav.navigate("oceans_playlist/${list.id}")
+                            }) {
+                                if (list.id == newPlaylistId && millis > 0) NewlyCreatedCover(list.title, list.thumbnailUrl)
+                                else OceanPlaylistCover(list.title, list.thumbnailUrl, showTitle = false)
+                                Text(list.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(top = 8.dp))
+                                Text(if (list.songCount == 1) "1 canción" else "${list.songCount} canciones",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            } else {
+                if (tracks.isEmpty()) item {
+                    when {
+                        libraryFilter.isNotEmpty() -> OceanRow("Ninguna canción coincide")
+                        tab == "Descargas" -> LibraryEmpty(R.drawable.download, "Música sin conexión",
+                            "Descarga canciones para escucharlas aquí.", "Buscar música") { nav.navigateToTab(Screens.Search.route) }
+                        else -> LibraryEmpty(R.drawable.favorite_border, "Guarda lo que te gusta",
+                            "Toca el corazón en el reproductor para añadir canciones.", "Buscar música") { nav.navigateToTab(Screens.Search.route) }
+                    }
+                }
+                itemsIndexed(tracks, key = { _, song -> "track-" + song.id }) { index, song ->
+                    OceanSong(song, player, nav, currentId == song.id) {
+                        player?.playQueue(ListQueue(tab, tracks.map { it.toMediaItem() }, index))
+                    }
+                }
             }
         }
     }
@@ -167,11 +208,40 @@ internal fun OceansLibrary(nav: NavController) {
 }
 
 @Composable
+private fun RowScope.LibraryTab(
+    title: String, count: Int, icon: Int, selection: String, millis: Int, select: (String) -> Unit,
+) {
+    val active = selection == title
+    val fill by animateColorAsState(if (active) OceanCyan else OceanPanel, tween(millis), label = "library-tab")
+    val ink by animateColorAsState(if (active) OceanNavy else MaterialTheme.colorScheme.onSurface,
+        tween(millis), label = "library-ink")
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(fill)
+        .selectable(active, role = Role.Tab, onClick = { select(title) }).padding(horizontal = 8.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(painterResource(icon), null, tint = ink, modifier = Modifier.size(22.dp))
+        Text(title, Modifier.padding(top = 6.dp), color = ink, style = MaterialTheme.typography.labelLarge,
+            overflow = TextOverflow.Ellipsis, maxLines = 1, fontWeight = FontWeight.SemiBold)
+        Text(count.toString(), color = ink, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun LibraryEmpty(icon: Int, title: String, hint: String, action: String, open: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(painterResource(icon), null, Modifier.size(36.dp), tint = OceanCyan)
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        FilledTonalButton(onClick = open) { Text(action) }
+    }
+}
+
+@Composable
 private fun NewlyCreatedCover(title: String, artwork: String?) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     AnimatedVisibility(visible, enter = fadeIn() + expandVertically()) {
-        OceanPlaylistCover(title, artwork)
+        OceanPlaylistCover(title, artwork, showTitle = false)
     }
 }
 
@@ -259,10 +329,11 @@ private fun OceansCreatePlaylist(onDismiss: () -> Unit, onCreated: (String) -> U
 }
 
 @Composable
-private fun OceanSong(song: Song, player: PlayerConnection?, nav: NavController, onClick: () -> Unit) {
+private fun OceanSong(song: Song, player: PlayerConnection?, nav: NavController, active: Boolean, onClick: () -> Unit) {
     val menu = LocalMenuState.current
     val toggleLike = oceanLikeAction(song.song.id, song.song.liked)
     OceanRow(song.song.title, song.artists.joinToString { it.name }, song.song.thumbnailUrl, true, onClick) {
+        if (active) Icon(painterResource(R.drawable.equalizer), "En reproducción", Modifier.size(20.dp), tint = OceanCyan)
         if (player != null) OceanTrackActions(
             onNext = { player.playNext(song.toMediaItem()) },
             onQueue = { player.addToQueue(song.toMediaItem()) },
@@ -274,18 +345,15 @@ private fun OceanSong(song: Song, player: PlayerConnection?, nav: NavController,
 }
 
 @Composable
-internal fun OceanPlaylistCover(title: String, artwork: String?) {
-    val colors = listOf(Color(0xFF285690), Color(0xFF226978), Color(0xFF574384), Color(0xFF236350))
-    val accent = colors[(title.hashCode() and Int.MAX_VALUE) % colors.size]
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
-        .background(Brush.linearGradient(listOf(accent, OceanNavy))), contentAlignment = Alignment.BottomStart) {
-        if (!artwork.isNullOrBlank()) {
-            OceanCover(artwork, Modifier.matchParentSize())
+internal fun OceanPlaylistCover(title: String, artwork: String?, showTitle: Boolean = true) {
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)),
+        contentAlignment = Alignment.BottomStart) {
+        if (!artwork.isNullOrBlank()) OceanCover(artwork, Modifier.matchParentSize())
+        else OceanArtwork(Modifier.matchParentSize(), title.hashCode())
+        if (showTitle) {
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, OceanNavy))))
-        } else {
-            OceanWave(Modifier.fillMaxWidth().align(Alignment.Center).height(70.dp), amplitude = .23f)
+            Text(title, Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium, color = Color.White,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Text(title, Modifier.padding(14.dp), style = MaterialTheme.typography.titleMedium, color = Color.White,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

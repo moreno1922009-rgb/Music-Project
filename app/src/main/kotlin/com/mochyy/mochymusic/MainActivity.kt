@@ -719,9 +719,12 @@ class MainActivity : ComponentActivity() {
                 }
                 val oceansHandoff = com.mochyy.mochymusic.ui.oceans.rememberOceansHandoff(account, playerConnection)
                 val tastePrefs by this@MainActivity.applicationContext.dataStore.data.collectAsState(initial = null)
-                val tasteReady = tastePrefs?.let {
-                    com.mochyy.mochymusic.ui.oceans.readOceansTaste(it, account.userId).complete
-                } ?: false
+                val tasteReady = remember(tastePrefs, account.userId) {
+                    tastePrefs?.let {
+                        it[com.mochyy.mochymusic.ui.oceans.tasteLaterKey(account.userId)] == true ||
+                            com.mochyy.mochymusic.ui.oceans.readOceansTaste(it, account.userId).complete
+                    } ?: false
+                }
                 val needsWelcome = com.mochyy.mochymusic.account.OceansSupabase.configured &&
                     !account.signedIn && tastePrefs?.get(com.mochyy.mochymusic.ui.oceans.OceansWelcomeSeenKey) != true
                 val authRoute = currentRoute == com.mochyy.mochymusic.ui.oceans.OceansWelcomeRoute ||

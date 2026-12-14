@@ -19,7 +19,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
 import com.mochyy.mochymusic.ui.screens.devices.rememberDevicesLink
 import com.mochyy.mochymusic.ui.screens.devices.showDeviceIntegration
-import com.mochyy.mochymusic.utils.makeTimeString
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +89,8 @@ internal fun OceansRail(
                 onSelect(screen)
             }
         }
-            OceanWave(Modifier.fillMaxWidth().weight(1f), amplitude = 0.25f)
+            Spacer(Modifier.weight(1f))
+            OceanWave(Modifier.fillMaxWidth().height(48.dp), amplitude = 0.20f)
         }
     }
 }
@@ -117,6 +117,7 @@ private fun OceansRailLink(label: String, icon: Int, selected: Boolean, onClick:
 @Composable
 internal fun OceansLyrics(bottomInset: Dp, onExpand: () -> Unit) {
     val player = LocalPlayerConnection.current
+    val obscured = com.mochyy.mochymusic.ui.component.LocalPlayerBottomSheetState.current?.isExpanded == true
     val (lyricsStyle) = rememberEnumPreference(OceansLyricStyleKey, OceansLyricStyle.Classic)
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     val sheets = LocalZoomOutOverlayState.current
@@ -126,14 +127,14 @@ internal fun OceansLyrics(bottomInset: Dp, onExpand: () -> Unit) {
             .background(Brush.verticalGradient(listOf(OceanPanel, OceanNavy)))
             .padding(top = 32.dp, bottom = bottomInset, start = 12.dp, end = 12.dp),
     ) {
+        if (obscured) { Spacer(Modifier.fillMaxSize()); return@BoxWithConstraints }
         val height = maxHeight
         if (player == null) {
             LyricsPlaceholder()
         } else {
-            val metadata by player.mediaMetadata.collectAsState()
-            val track by player.uiState.trackInfo.collectAsState()
-            val transport by player.uiState.transportState.collectAsState()
-            val progress by player.progressState.collectAsState()
+            val metadata by player.mediaMetadata.collectAsStateWithLifecycle()
+            val track by player.uiState.trackInfo.collectAsStateWithLifecycle()
+            val transport by player.uiState.transportState.collectAsStateWithLifecycle()
             if (metadata == null) {
                 Column(Modifier.fillMaxSize()) {
                     OceanSection("Ahora suena")
@@ -156,15 +157,18 @@ internal fun OceansLyrics(bottomInset: Dp, onExpand: () -> Unit) {
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OceanCover(track.thumbnailUrl, Modifier.fillMaxWidth().aspectRatio(1f))
+                            androidx.compose.animation.Crossfade(track.thumbnailUrl,
+                                animationSpec = tween(oceansNavigationMillis()), label = "tablet-artwork") { art ->
+                                OceanCover(art, Modifier.fillMaxWidth().aspectRatio(1f))
+                            }
                             Text(track.title, style = MaterialTheme.typography.titleLarge,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             OceansWaveProgress(player, track.mediaId)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(makeTimeString(progress.position.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
-                                Text(makeTimeString(progress.duration.coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
+                                OceanTimestamp(player, total = false)
+                                OceanTimestamp(player, total = true)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious, transport.canSkipPrevious)

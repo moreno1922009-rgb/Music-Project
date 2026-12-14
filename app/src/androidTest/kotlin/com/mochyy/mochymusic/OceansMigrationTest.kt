@@ -22,6 +22,8 @@ class OceansMigrationTest {
     private val archive get() = Uri.fromFile(File(context.cacheDir, "oceans-test.zip"))
     private val ids = listOf("oceans-test-z", "oceans-test-a")
 
+    private val cover get() = File(context.filesDir, "playlist_covers/fixture.png")
+
     @Before fun isolated() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("disposable") == "yes")
         // Local ZIP and Room migration tests must never depend on a live account.
@@ -32,8 +34,15 @@ class OceansMigrationTest {
     }
 
     @Test fun exportLibrary() = runBlocking {
+        cover.parentFile!!.mkdirs()
+        val bitmap = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.CYAN)
+        cover.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+        bitmap.recycle()
         access.library().withTransaction {
-            insert(PlaylistEntity(id = "fixture", name = "Marea"))
+            insert(PlaylistEntity(id = "fixture", name = "Marea", isLocal = true,
+                bookmarkedAt = LocalDateTime.now(), description = "Prueba sin conexión",
+                thumbnailUrl = Uri.fromFile(cover).toString()))
             ids.forEachIndexed { i, key ->
                 insert(SongEntity(id = key, title = key, liked = i == 0, inLibrary = LocalDateTime.now()))
                 insert(PlaylistSongMap(playlistId = "fixture", songId = key, position = i))
@@ -57,5 +66,11 @@ class OceansMigrationTest {
         check(songs.map { it.id } == ids)
         check(songs.map { it.liked } == listOf(true, false))
         check(songs.all { it.inLibrary != null })
+        val list = checkNotNull(access.library().playlist("fixture").first())
+        check(list.title == "Marea" && list.playlist.description == "Prueba sin conexión")
+        check(list.thumbnailUrl == Uri.fromFile(cover).toString())
+        val image = checkNotNull(android.graphics.BitmapFactory.decodeFile(cover.path))
+        check(image.getPixel(0, 0) == android.graphics.Color.CYAN)
+        image.recycle()
     }
 }

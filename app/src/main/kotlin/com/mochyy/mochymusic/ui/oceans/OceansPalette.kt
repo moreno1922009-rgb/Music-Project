@@ -10,7 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 internal val OceansPaletteKey = stringPreferencesKey("oceans_palette")
 
 internal enum class OceansPalette(val title: String, val background: Color, val panel: Color, val accent: Color) {
-    Azul("Mar nocturno", Color(0xFF040E22), Color(0xFF0B2343), Color(0xFF05E0F2)),
+    Azul("Mar nocturno", Color(0xFF080F1B), Color(0xFF162539), Color(0xFF61E5DB)),
     Verde("Laguna", Color(0xFF041912), Color(0xFF11382F), Color(0xFF59EFC0)),
     Violeta("Marea violeta", Color(0xFF160E28), Color(0xFF301C4D), Color(0xFFD2ACFF)),
     Rosa("Costa coral", Color(0xFF220D18), Color(0xFF4A2333), Color(0xFFFFA6B3)),

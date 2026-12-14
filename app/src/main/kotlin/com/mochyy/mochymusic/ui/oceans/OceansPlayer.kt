@@ -4,6 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -56,14 +64,13 @@ private enum class PlayerPanel { Cover, Video, Lyrics, Queue }
 @Composable
 internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMotion: OceansCoverMotion) {
     val connection = LocalPlayerConnection.current ?: return
-    val track by connection.uiState.trackInfo.collectAsState()
-    val transport by connection.uiState.transportState.collectAsState()
-    val (motion) = rememberPreference(EnableElementBlurAnimatorKey, true)
-    val (animationSpeed) = rememberPreference(AnimationSpeedKey, 1f)
+    val track by connection.uiState.trackInfo.collectAsStateWithLifecycle()
+    val transport by connection.uiState.transportState.collectAsStateWithLifecycle()
+    val duration = oceansNavigationMillis()
+    val motion = duration > 0
     val (artworkTheme) = rememberPreference(DynamicThemeKey, true)
     val (noBlur) = rememberPreference(DisableBlurKey, false)
     val (background) = rememberEnumPreference(FlagshipBackgroundStyleKey, PlayerBackgroundStyle.AMBIENT)
-    val duration = if (motion) (270 / animationSpeed.coerceIn(0.5f, 2f)).toInt() else 0
     var panel by rememberSaveable { mutableStateOf(PlayerPanel.Cover) }
     val (playerStyle, setPlayerStyle) = rememberEnumPreference(OceansPlayerStyleKey, OceansPlayerStyle.Default)
     val (lyricsStyle) = rememberEnumPreference(OceansLyricStyleKey, OceansLyricStyle.Classic)
@@ -77,12 +84,12 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
     var editingShortcut by remember { mutableStateOf<Int?>(null) }
     var advancedMenu by remember { mutableStateOf(false) }
     var addToPlaylist by remember { mutableStateOf<com.mochyy.mochymusic.models.MediaMetadata?>(null) }
-    val metadata by connection.mediaMetadata.collectAsState()
+    val metadata by connection.mediaMetadata.collectAsStateWithLifecycle()
     val (wifiOnly) = rememberPreference(OceansVideoWifiKey, true)
     val (offline) = rememberPreference(OfflineModeKey, false)
     val (hideVideo) = rememberPreference(HideVideoSongsKey, false)
     val foreground = rememberVideoForeground()
-    val network = rememberVideoNetwork(wifiOnly)
+    val network = !offline && !hideVideo && rememberVideoNetwork(wifiOnly)
     val videoAllowed = !offline && !hideVideo && network && foreground && state.isExpandedOrExpanding
     val lookup = rememberSongVideoLookup(track.mediaId, track.title, track.artist,
         metadata?.id == track.mediaId && metadata?.isVideoSong == true,
@@ -107,7 +114,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
         nav.navigate(route) { launchSingleTop = true }
     }
 
-    val sharedCover = oceansNavigationMillis() > 0 && panel == PlayerPanel.Cover &&
+    val sharedCover = motion && panel == PlayerPanel.Cover &&
         playerStyle == OceansPlayerStyle.Default && coverMotion.dock != null
     DisposableEffect(coverMotion) {
         onDispose {
@@ -119,27 +126,45 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
     BottomSheet(state = state, collapsedContent = {}, dragsWhenOpen = { panel == PlayerPanel.Cover || panel == PlayerPanel.Video }) {
         val screenHeight = LocalConfiguration.current.screenHeightDp.dp
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { coverMotion.sheet = it }.background(OceanNavy)) {
-            val wide = maxWidth >= 700.dp && maxWidth > maxHeight
-            if (panel != PlayerPanel.Video && artworkTheme && background in listOf(PlayerBackgroundStyle.AMBIENT, PlayerBackgroundStyle.COVER_GRADIENT)) {
-                Crossfade(track.thumbnailUrl, Modifier.matchParentSize().then(if (noBlur) Modifier else Modifier.blur(35.dp)),
+            val wide = maxWidth >= 600.dp && maxWidth > maxHeight
+            if (panel != PlayerPanel.Video && artworkTheme && (background == PlayerBackgroundStyle.AMBIENT ||
+                    background == PlayerBackgroundStyle.COVER_GRADIENT)) {
+                Crossfade(track.thumbnailUrl, Modifier.matchParentSize().then(if (noBlur || background == PlayerBackgroundStyle.COVER_GRADIENT) Modifier else Modifier.blur(24.dp)),
                     animationSpec = tween(duration), label = "oceans-player-background") { art ->
                     if (art != null) OceanCover(art, Modifier.fillMaxSize())
                 }
             }
             if (panel != PlayerPanel.Video && background != PlayerBackgroundStyle.SOLID) {
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    listOf(OceanNavy.copy(alpha = 0.72f), OceanPanel.copy(alpha = 0.85f), OceanNavy),
+                    listOf(OceanNavy.copy(alpha = .75f), OceanNavy.copy(alpha = .86f), OceanNavy),
                 )))
             }
-            Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp)) {
+            Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DockButton(R.drawable.expand_more, "Cerrar reproductor", state::collapseSoft)
-                    Text("En reproducción", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                        Text("Reproduciendo", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (track.album.isNotBlank()) Text(track.album, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (!hideVideo) {
+                        DockButton(if (panel == PlayerPanel.Video) R.drawable.music_note else R.drawable.slow_motion_video,
+                            if (panel == PlayerPanel.Video) "Cambiar a audio" else "Cambiar a video",
+                            { panel = if (panel == PlayerPanel.Video) PlayerPanel.Cover else PlayerPanel.Video },
+                            enabled = panel == PlayerPanel.Video || videoAllowed,
+                            tint = if (panel == PlayerPanel.Video) OceanCyan else Color.White)
+                    }
                     Box {
-                        TextButton(onClick = { styleMenu = true }) { Text(playerStyle.label) }
+                        TextButton(onClick = { styleMenu = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Text(playerStyle.label, maxLines = 1)
+                            Icon(painterResource(R.drawable.expand_more), "Elegir estilo", Modifier.size(16.dp))
+                        }
                         DropdownMenu(expanded = styleMenu, onDismissRequest = { styleMenu = false }) {
                             OceansPlayerStyle.entries.forEach { style ->
-                                DropdownMenuItem(text = { Text(style.label) }, onClick = {
+                                DropdownMenuItem(text = { Text(style.label, color = if (style == playerStyle) OceanCyan else Color.White) },
+                                    modifier = Modifier.semantics { selected = style == playerStyle }, onClick = {
                                     setPlayerStyle(style)
                                     panel = PlayerPanel.Cover
                                     styleMenu = false
@@ -149,8 +174,8 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                     }
                     DockButton(R.drawable.more_vert, "Opciones", { menu = true })
                 }
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    val coverSize = minOf(if (wide) maxWidth * 0.44f else maxWidth, maxHeight, 460.dp).coerceAtLeast(0.dp)
+                PlayerLayout(wide, media = {
+                    val coverSize = minOf(maxWidth, maxHeight, 520.dp).coerceAtLeast(0.dp)
                     val artwork: @Composable () -> Unit = {
                         val placement = if (sharedCover) Modifier.onGloballyPositioned(coverMotion::measureCover)
                             .graphicsLayer {
@@ -162,9 +187,9 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                             OceanCover(art, Modifier.fillMaxSize())
                         }
                     }
-                    val details: @Composable (PlayerPanel, Modifier) -> Unit = { page, modifier ->
+                    val details: @Composable (PlayerPanel, OceansPlayerStyle) -> Unit = { page, style ->
                         when (page) {
-                            PlayerPanel.Cover -> when (playerStyle) {
+                            PlayerPanel.Cover -> when (style) {
                                 OceansPlayerStyle.Default -> artwork()
                                 OceansPlayerStyle.Vintage -> {
                                     if (foreground && state.isExpandedOrExpanding) {
@@ -174,7 +199,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                                 OceansPlayerStyle.Stage -> LyricsScreen(
                                     onClose = { setPlayerStyle(OceansPlayerStyle.Default) }, screenHeight = screenHeight,
                                     contentBottomInset = 0.dp, showHeader = false, onSwitchSource = { sources = true },
-                                    modifier = modifier.fillMaxSize(), oceanStyle = lyricsStyle,
+                                    modifier = Modifier.fillMaxSize(), oceanStyle = lyricsStyle,
                                 )
                                 OceansPlayerStyle.Pulse -> if (foreground && state.isExpandedOrExpanding) {
                                     OceansPulse(track.thumbnailUrl, transport.isPlaying && motion)
@@ -200,95 +225,83 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                             PlayerPanel.Lyrics -> LyricsScreen(
                                 onClose = { panel = PlayerPanel.Cover }, screenHeight = screenHeight,
                                 contentBottomInset = 0.dp, showHeader = false, onSwitchSource = { sources = true },
-                                modifier = modifier.fillMaxSize(), oceanStyle = lyricsStyle,
+                                modifier = Modifier.fillMaxSize(), oceanStyle = lyricsStyle,
                             )
                             PlayerPanel.Queue -> QueueScreen(
                                 onClose = { panel = PlayerPanel.Cover }, contentBottomInset = 0.dp,
-                                controlsClearance = 0.dp, showHeader = false, modifier = modifier.fillMaxSize(),
+                                controlsClearance = 0.dp, showHeader = false, modifier = Modifier.fillMaxSize(),
                             )
                         }
                     }
-                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        if (wide && panel != PlayerPanel.Cover && panel != PlayerPanel.Video) artwork()
-                        Crossfade(panel, Modifier.weight(1f).fillMaxHeight(), animationSpec = tween(duration),
-                            label = "oceans-player-panel") { page ->
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { details(page, Modifier) }
-                        }
+                    Crossfade(panel to playerStyle, Modifier.fillMaxSize(), animationSpec = tween(duration),
+                        label = "oceans-player-panel") { (page, style) ->
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { details(page, style) }
                     }
-                }
-                if (!hideVideo) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                        FilterChip(selected = panel == PlayerPanel.Video,
-                            onClick = { panel = if (panel == PlayerPanel.Video) PlayerPanel.Cover else PlayerPanel.Video },
-                            label = { Text(if (panel == PlayerPanel.Video) "Cambiar a audio" else "Cambiar a video") },
-                            enabled = panel == PlayerPanel.Video || videoAllowed,
-                            shape = RoundedCornerShape(24.dp))
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (panel == PlayerPanel.Video) OceanCover(track.thumbnailUrl, Modifier.size(48.dp))
-                    Crossfade(track, Modifier.weight(1f), animationSpec = tween(duration),
-                        label = "oceans-track-title") { current ->
-                        Column(Modifier.padding(start = 8.dp)) {
-                            Text(current.title, style = MaterialTheme.typography.titleLarge, color = Color.White,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (panel == PlayerPanel.Video || (wide && panel != PlayerPanel.Cover)) OceanCover(track.thumbnailUrl, Modifier.size(48.dp))
+                        Crossfade(track.copy(liked = false), Modifier.weight(1f), animationSpec = tween(duration),
+                            label = "oceans-track-title") { current ->
                             val artistId = metadata?.takeIf { it.id == current.mediaId }?.artists?.firstOrNull()?.id
-                            Text(current.artist, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFA6B9D1),
-                                modifier = if (artistId == null) Modifier else Modifier.clickable(
-                                    onClickLabel = "Abrir perfil del artista",
-                                    onClick = { openRoute("artist/$artistId") },
-                                ),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column(Modifier.padding(horizontal = 8.dp)
+                                .then(if (artistId == null) Modifier else Modifier.clickable(
+                                    onClickLabel = "Abrir perfil del artista", onClick = { openRoute("artist/$artistId") },
+                                )).heightIn(min = 56.dp), verticalArrangement = Arrangement.Center) {
+                                Text(current.title, style = MaterialTheme.typography.headlineSmall,
+                                    letterSpacing = (-.6).sp, fontWeight = FontWeight.Bold, color = Color.White,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(current.artist, style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        IconButton(
+                            onClick = { if (motion) like.likeFromButton(LikeSlot.PLAYER, track.liked, connection::toggleLike)
+                                else connection.toggleLike() },
+                            modifier = Modifier.likeButtonTarget(like, LikeSlot.PLAYER),
+                        ) {
+                            Icon(painterResource(if (track.liked) R.drawable.favorite else R.drawable.favorite_border),
+                                if (track.liked) "Quitar de favoritos" else "Agregar a favoritos",
+                                tint = if (track.liked) OceanCyan else Color.White)
                         }
                     }
-                    IconButton(
-                        onClick = { if (motion) like.likeFromButton(LikeSlot.PLAYER, track.liked, connection::toggleLike)
-                            else connection.toggleLike() },
-                        modifier = Modifier.likeButtonTarget(like, LikeSlot.PLAYER),
-                    ) {
-                        Icon(painterResource(if (track.liked) R.drawable.favorite else R.drawable.favorite_border),
-                            if (track.liked) "Quitar de favoritos" else "Agregar a favoritos",
-                            tint = if (track.liked) OceanCyan else Color.White)
+                    OceansPlayerProgress(connection, track.mediaId)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        DockButton(R.drawable.shuffle, "Aleatorio", {
+                            connection.player.shuffleModeEnabled = !transport.shuffleModeEnabled
+                        }, tint = if (transport.shuffleModeEnabled) OceanCyan else Color.White)
+                        DockButton(R.drawable.skip_previous, "Anterior", connection::seekToPrevious, transport.canSkipPrevious)
+                        DockPlayPause(transport, connection::togglePlayPause, large = true)
+                        DockButton(R.drawable.skip_next, "Siguiente", connection::seekToNext, transport.canSkipNext)
+                        DockButton(if (transport.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
+                            "Cambiar repetición", {
+                                connection.player.repeatMode = when (transport.repeatMode) {
+                                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                    else -> Player.REPEAT_MODE_OFF
+                                }
+                            }, tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) Color.White else OceanCyan)
                     }
-                }
-                OceansPlayerProgress(connection, track.mediaId)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    DockButton(R.drawable.shuffle, "Aleatorio", {
-                        connection.player.shuffleModeEnabled = !transport.shuffleModeEnabled
-                    }, tint = if (transport.shuffleModeEnabled) OceanCyan else Color.White)
-                    DockButton(R.drawable.skip_previous, "Anterior", connection::seekToPrevious, transport.canSkipPrevious)
-                    DockPlayPause(transport, connection::togglePlayPause)
-                    DockButton(R.drawable.skip_next, "Siguiente", connection::seekToNext, transport.canSkipNext)
-                    DockButton(if (transport.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
-                        "Cambiar repetición", {
-                            connection.player.repeatMode = when (transport.repeatMode) {
-                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                else -> Player.REPEAT_MODE_OFF
+                    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PlayerShortcut(R.drawable.speaker_apple, "Dispositivos", false,
+                            onClick = { state.collapseSoft(); sheets.showDeviceIntegration(devices) })
+                        listOf(leftShortcut, rightShortcut).forEachIndexed { index, shortcut ->
+                            val target = when (shortcut) {
+                                OceansShortcut.Lyrics -> PlayerPanel.Lyrics
+                                OceansShortcut.Queue -> PlayerPanel.Queue
+                                OceansShortcut.AudioLab -> null
                             }
-                        }, tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) Color.White else OceanCyan)
-                }
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = { state.collapseSoft(); sheets.showDeviceIntegration(devices) },
-                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp),
-                    ) { Text("Dispositivos", maxLines = 1) }
-                    listOf(leftShortcut, rightShortcut).forEachIndexed { index, shortcut ->
-                        Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(24.dp))
-                            .background(OceanPanel).combinedClickable(
-                                onLongClick = { editingShortcut = index },
-                                onClick = {
-                                    when (shortcut) {
-                                        OceansShortcut.Lyrics -> panel = if (panel == PlayerPanel.Lyrics) PlayerPanel.Cover else PlayerPanel.Lyrics
-                                        OceansShortcut.Queue -> panel = if (panel == PlayerPanel.Queue) PlayerPanel.Cover else PlayerPanel.Queue
-                                        OceansShortcut.AudioLab -> openRoute("audio_lab")
-                                    }
-                                },
-                                onLongClickLabel = "Cambiar acceso",
-                            ), contentAlignment = Alignment.Center) {
-                            Text(shortcut.label, maxLines = 1)
+                            val icon = when (shortcut) {
+                                OceansShortcut.Lyrics -> R.drawable.lyrics
+                                OceansShortcut.Queue -> R.drawable.queue_music
+                                OceansShortcut.AudioLab -> R.drawable.equalizer
+                            }
+                            PlayerShortcut(icon, shortcut.label, panel == target, onClick = {
+                                if (target == null) openRoute("audio_lab")
+                                else panel = if (panel == target) PlayerPanel.Cover else target
+                            }, onEdit = { editingShortcut = index })
                         }
                     }
                 }
@@ -348,15 +361,17 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
 
 @Composable
 private fun OceansPlayerProgress(connection: com.mochyy.mochymusic.playback.PlayerConnection, mediaId: String) {
-    val progress by connection.progressState.collectAsState()
+    val progress by connection.progressState.collectAsStateWithLifecycle()
     var remaining by rememberSaveable { mutableStateOf(false) }
-    val duration = progress.duration.coerceAtLeast(0L)
-    val position = progress.position.coerceIn(0L, duration)
-    OceansWaveProgress(connection, mediaId)
+    val duration by remember(connection) { derivedStateOf { progress.duration.coerceAtLeast(0L) } }
+    val position by remember(connection) {
+        derivedStateOf { (progress.position.coerceIn(0L, duration) / 1000L) * 1000L }
+    }
+    OceansWaveProgress(connection, mediaId, expanded = true)
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(makeTimeString(position), style = MaterialTheme.typography.labelSmall)
-        Row {
+        Text(makeTimeString(position), style = MaterialTheme.typography.labelMedium)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = { connection.seekTo((connection.progressState.value.position - 10_000L).coerceAtLeast(0L)) },
                 enabled = duration > 0L && position > 0L, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("−10 s") }
             TextButton(onClick = { connection.seekTo((connection.progressState.value.position + 10_000L).coerceAtMost(duration)) },
@@ -364,7 +379,52 @@ private fun OceansPlayerProgress(connection: com.mochyy.mochymusic.playback.Play
         }
         TextButton(onClick = { remaining = !remaining }, enabled = duration > 0L, contentPadding = PaddingValues(0.dp)) {
             val timestamp = makeTimeString(if (remaining) duration - position else duration)
-            Text(if (remaining) "−$timestamp" else timestamp, style = MaterialTheme.typography.labelSmall)
+            Text(if (remaining) "−$timestamp" else timestamp, style = MaterialTheme.typography.labelMedium)
         }
+    }
+}
+
+// Keep the player and its queue above the layout switch. Only the arrangement changes on rotation.
+@Composable
+private fun PlayerLayout(
+    wide: Boolean,
+    media: @Composable BoxWithConstraintsScope.() -> Unit,
+    controls: @Composable ColumnScope.() -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (wide) {
+            Row(Modifier.fillMaxSize().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center, content = media)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Column(Modifier.widthIn(max = 460.dp).verticalScroll(rememberScrollState()), content = controls)
+                }
+            }
+        } else {
+            val limit = maxHeight * .74f
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center, content = media)
+                Column(Modifier.widthIn(max = 520.dp).heightIn(max = limit).verticalScroll(rememberScrollState()),
+                    content = controls)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.PlayerShortcut(
+    icon: Int, label: String, active: Boolean, onClick: () -> Unit, onEdit: (() -> Unit)? = null,
+) {
+    val tint = if (active) OceanCyan else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+        .background(if (active) OceanPanel else Color.Transparent)
+        .combinedClickable(role = Role.Button, onClick = onClick,
+            onLongClickLabel = if (onEdit != null) "Cambiar acceso" else null, onLongClick = onEdit)
+        .semantics { selected = active }.padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(painterResource(icon), null, Modifier.size(22.dp), tint = tint)
+        Text(label, color = tint, style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

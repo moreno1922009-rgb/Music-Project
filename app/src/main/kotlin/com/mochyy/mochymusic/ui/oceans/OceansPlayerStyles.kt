@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mochyy.mochymusic.playback.PlayerConnection
 import com.mochyy.mochymusic.ui.screens.audiolab.LabBars
@@ -47,7 +48,7 @@ internal enum class OceansShortcut(val label: String) {
 
 @Composable
 internal fun OceansVinyl(connection: PlayerConnection, artwork: String?, mediaId: String, spinning: Boolean) {
-    val progress = connection.progressState.collectAsState()
+    val progress = connection.progressState.collectAsStateWithLifecycle()
     val accent = OceanCyan
     val panel = OceanPanel
     val angle = remember(mediaId) { Animatable(0f) }
@@ -116,11 +117,10 @@ internal fun OceansVinyl(connection: PlayerConnection, artwork: String?, mediaId
 internal fun OceansPulse(artwork: String?, playing: Boolean) {
     val spectrum = rememberLabSpectrum(32)
     val hidden = rememberUpdatedState(!playing)
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        OceanCover(artwork, Modifier.size(80.dp).clip(RoundedCornerShape(16.dp)))
-        Spacer(Modifier.height(20.dp))
-        LabBars(spectrum, hidden, Modifier.fillMaxWidth().height(110.dp),
-            color = OceanCyan, resolution = .72f)
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        val side = minOf(maxWidth * .70f, maxHeight * .63f)
+        OceanCover(artwork, Modifier.align(Alignment.TopCenter).size(side).clip(RoundedCornerShape(20.dp)))
+        LabBars(spectrum, hidden, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.30f),
+            color = OceanCyan, resolution = .9f, fill = .60f)
     }
 }

@@ -33,6 +33,7 @@ import kotlinx.serialization.json.Json
 
 internal const val OceansTasteRoute = "oceans_taste"
 internal val OceansWelcomeSeenKey = booleanPreferencesKey("oceans_welcome_seen")
+internal fun tasteLaterKey(user: String?) = booleanPreferencesKey("oceans_taste_later_" + (user ?: "guest"))
 internal fun artistKey(user: String?) = stringPreferencesKey("oceans_taste_artists_" + (user ?: "guest"))
 internal fun genreKey(user: String?) = stringPreferencesKey("oceans_taste_genres_" + (user ?: "guest"))
 internal val tasteJson = Json { ignoreUnknownKeys = true }
@@ -50,7 +51,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
     val store = LocalContext.current.applicationContext.dataStore
     val prefs by store.data.collectAsState(initial = null)
     val user = account.userId
-    val initial = prefs?.let { readOceansTaste(it, user) }
+    val initial = remember(prefs, user) { prefs?.let { readOceansTaste(it, user) } }
     if (initial == null) {
         OceanPage("Tus gustos musicales") { item { LinearProgressIndicator(Modifier.fillMaxWidth()) } }
         return
@@ -89,6 +90,19 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
     }
     OceanPage("Tu música empieza aquí", "Elige tus artistas y géneros favoritos para personalizar tu inicio.",
         back = if (initial.complete && !saving) ({ nav.navigateUp() }) else null) {
+        if (!initial.complete) item {
+            TextButton(enabled = !saving, onClick = {
+                saving = true
+                scope.launch {
+                    try {
+                        store.edit { it[tasteLaterKey(user)] = true }
+                        nav.navigateUp()
+                    } catch (_: java.io.IOException) { error = true }
+                    finally { saving = false }
+                }
+            }) { Text("Configurar después") }
+            if (error) Text("No se pudo guardar el cambio. Inténtalo de nuevo.")
+        }
         item {
             OceanSection("Artistas · ${selected.size}/5 mínimo")
             LinearProgressIndicator(progress = { (selected.size / 5f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
@@ -130,6 +144,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
                 scope.launch {
                     try {
                         store.edit {
+                            it.remove(tasteLaterKey(user))
                             it[artistKey(user)] = chosenJson
                             it[genreKey(user)] = tasteJson.encodeToString(selectedGenres)
                             if (user != null) it[tastePendingKey(user)] = true
@@ -150,7 +165,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
 
 @Composable
 internal fun OceansAvatar(account: OceansAccountViewModel, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(46.dp)) {
+    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         if (account.avatarUrl != null) AsyncImage(account.avatarUrl, "Perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop,
             error = androidx.compose.ui.res.painterResource(com.mochyy.mochymusic.R.drawable.person))
         else Icon(androidx.compose.ui.res.painterResource(com.mochyy.mochymusic.R.drawable.person), "Perfil", tint = OceanCyan)

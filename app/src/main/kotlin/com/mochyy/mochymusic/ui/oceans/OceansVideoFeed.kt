@@ -35,7 +35,6 @@ import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.ui.menu.AddToPlaylistDialog
 import com.mochyy.mochymusic.utils.rememberPreference
 import com.music.innertube.models.SongItem
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 
@@ -53,13 +52,20 @@ private fun allowedNetwork(context: Context, wifiOnly: Boolean): Boolean {
 
 @Composable
 internal fun rememberVideoNetwork(wifiOnly: Boolean): Boolean {
-    val context = LocalContext.current
+    val context = LocalContext.current.applicationContext
+    if (!rememberVideoForeground()) return false
     var allowed by remember(wifiOnly) { mutableStateOf(allowedNetwork(context, wifiOnly)) }
-    LaunchedEffect(wifiOnly) {
-        while (true) {
-            allowed = allowedNetwork(context, wifiOnly)
-            delay(1000)
+    DisposableEffect(context, wifiOnly) {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: android.net.Network, caps: NetworkCapabilities) {
+                allowed = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    (!wifiOnly || caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+            }
+            override fun onLost(network: android.net.Network) { allowed = false }
         }
+        val registered = runCatching { manager.registerDefaultNetworkCallback(callback) }.isSuccess
+        onDispose { if (registered) runCatching { manager.unregisterNetworkCallback(callback) } }
     }
     return allowed
 }
@@ -151,8 +157,7 @@ internal fun OceansVideoShelf(title: String, entries: List<SongItem>, visible: B
     if (videos.isEmpty()) return
     val (wifiOnly) = rememberPreference(OceansVideoWifiKey, true)
     val (autoplay) = rememberPreference(OceansVideoAutoplayKey, false)
-    val network = rememberVideoNetwork(wifiOnly)
-    val foreground = rememberVideoForeground()
+    val network = visible && rememberVideoNetwork(wifiOnly)
     val connection = LocalPlayerConnection.current
     val playing = connection?.isPlaying?.collectAsState()?.value == true
     val sheet = com.mochyy.mochymusic.ui.component.LocalPlayerBottomSheetState.current
@@ -179,7 +184,7 @@ internal fun OceansVideoShelf(title: String, entries: List<SongItem>, visible: B
             androidx.compose.foundation.lazy.LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(videos.size, key = { videos[it].id }) { index ->
                     val song = videos[index]
-                    val preview = autoplay && visible && foreground && network && !playing &&
+                    val preview = autoplay && visible && network && !playing &&
                         sheet?.isExpandedOrExpanding != true && selected == index && !rowState.isScrollInProgress && saveSong == null
                     Column(Modifier.width(cardWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.fillMaxWidth().heightIn(min = 200.dp).aspectRatio(16f / 9f)

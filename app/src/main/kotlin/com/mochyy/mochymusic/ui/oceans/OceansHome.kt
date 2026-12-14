@@ -1,6 +1,15 @@
 package com.mochyy.mochymusic.ui.oceans
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mochyy.mochymusic.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -15,7 +24,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.mochyy.mochymusic.LocalDatabase
 import com.mochyy.mochymusic.LocalPlayerConnection
@@ -39,9 +47,10 @@ import com.music.innertube.models.*
 import com.music.innertube.pages.ChartsPage
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+
+private val videoShelfKeys = setOf("video_trending", "video_new", "video_personal")
 
 internal data class TasteFeed(
     val songs: List<SongItem> = emptyList(),
@@ -65,17 +74,17 @@ internal class OceansTasteFeedState : androidx.lifecycle.ViewModel() {
 @Composable
 internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, model: HomeViewModel, tasteState: OceansTasteFeedState) {
     val store = LocalContext.current.applicationContext.dataStore
-    val prefs by store.data.collectAsState(initial = null)
+    val prefs by store.data.collectAsStateWithLifecycle(initialValue = null)
     val taste = remember(prefs, account.userId) { prefs?.let { readOceansTaste(it, account.userId) } ?: OceansTaste() }
     val db = LocalDatabase.current
     val player = LocalPlayerConnection.current
-    val top by remember(db) { db.mostPlayedArtists(System.currentTimeMillis() - 30L * 86400000L, limit = 8) }.collectAsState(initial = emptyList())
-    val followed by remember(db) { db.artistsBookmarked(ArtistSortType.CREATE_DATE, true) }.collectAsState(initial = emptyList())
-    val recent by remember(db) { db.recentlyPlayedSongs(12) }.collectAsState(initial = emptyList())
-    val categories by model.homeCategories.collectAsState()
-    val discovery by model.dailyDiscover.collectAsState()
-    val explore by model.explorePage.collectAsState()
-    val videoRow by model.musicVideoRow.collectAsState()
+    val top by remember(db) { db.mostPlayedArtists(System.currentTimeMillis() - 30L * 86400000L, limit = 8) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val followed by remember(db) { db.artistsBookmarked(ArtistSortType.CREATE_DATE, true) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val recent by remember(db) { db.recentlyPlayedSongs(12) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val categories by model.homeCategories.collectAsStateWithLifecycle()
+    val discovery by model.dailyDiscover.collectAsStateWithLifecycle()
+    val explore by model.explorePage.collectAsStateWithLifecycle()
+    val videoRow by model.musicVideoRow.collectAsStateWithLifecycle()
     val hideExplicit = prefs?.get(HideExplicitKey) ?: false
     val hideVideo = prefs?.get(HideVideoSongsKey) ?: false
     val hideShorts = prefs?.get(HideYoutubeShortsKey) ?: true
@@ -137,8 +146,10 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             is SongItem -> player?.playQueue(YouTubeQueue.radio(item.toMediaMetadata()))
         }
     }
-    val preferred = (top.map { Triple(it.id, it.title, it.thumbnailUrl) } + taste.artists.map { Triple(it.id, it.title, it.thumbnail) }).distinctBy { it.first }.take(8)
-    val recommendations = clean(feed.songs + discovery.orEmpty().map { it.recommendation } + categories.orEmpty().flatMap { it.items }).filterIsInstance<SongItem>()
+    val preferred = remember(top, taste) { (top.map { Triple(it.id, it.title, it.thumbnailUrl) } + taste.artists.map { Triple(it.id, it.title, it.thumbnail) }).distinctBy { it.first }.take(8) }
+    val recommendations = remember(feed, discovery, categories, hideExplicit, hideVideo, hideShorts, hideAi) {
+        clean(feed.songs + discovery.orEmpty().map { it.recommendation } + categories.orEmpty().flatMap { it.items }).filterIsInstance<SongItem>()
+    }
     val homeState = rememberLazyListState()
     val trendingVideos = clean(feed.popular + videoRow.orEmpty().map { it.item }).filterIsInstance<SongItem>().filter { it.isVideoSong }.take(16)
     val newVideos = clean(feed.newVideos).filterIsInstance<SongItem>().filter { it.isVideoSong }.take(16)
@@ -146,51 +157,106 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
     val personalVideos = clean(feed.videos).filterIsInstance<SongItem>().filter { it.isVideoSong && it.id !in otherIds }.take(16)
     val activeVideoShelf by remember { derivedStateOf {
         val layout = homeState.layoutInfo
-        layout.visibleItemsInfo.filter { it.key in setOf("video_trending", "video_new", "video_personal") && it.size > 0 }
+        layout.visibleItemsInfo.filter { it.key in videoShelfKeys && it.size > 0 }
             .maxByOrNull { minOf(it.offset + it.size, layout.viewportEndOffset) - maxOf(it.offset, layout.viewportStartOffset) }
             ?.takeIf { (minOf(it.offset + it.size, layout.viewportEndOffset) - maxOf(it.offset, layout.viewportStartOffset)) * 2 > it.size }?.key
     } }
+    val local = if (offline) {
+        val downloads by remember(db) { db.downloadedSongsByCreateDateAsc() }
+            .collectAsStateWithLifecycle(initialValue = emptyList())
+        remember(downloads, hideExplicit) {
+            downloads.asReversed().filterNot { hideExplicit && it.song.explicit }
+        }
+    } else remember(recent, hideExplicit) { recent.filterNot { hideExplicit && it.song.explicit } }
+    val picks = if (offline) emptyList() else recommendations.take(5)
     OceanPage("", state = homeState, heading = {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(account.displayName?.let { "Hola, $it" } ?: "Tu música", style = MaterialTheme.typography.headlineSmall)
-            }
-            TextButton(onClick = { refresh++; model.refresh(); /* preferences sync separately */ }, enabled = !loading && !offline) { Text("↻", style = MaterialTheme.typography.titleLarge) }
+        OceanHeading(account.displayName?.takeIf { it.isNotBlank() }?.let { "Hola, $it" } ?: "Oceans",
+            if (offline) "Sin conexión" else null) {
+            if (!offline) DockButton(R.drawable.refresh, "Actualizar inicio", {
+                refresh++
+                model.refresh()
+            }, enabled = !loading)
             OceansAvatar(account) { nav.navigate(OceansProfileRoute) }
         }
     }) {
-        if (!taste.complete) {
-            item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        } else {
-            item {
-                preferred.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { (id, name, cover) ->
-                            Surface(onClick = { nav.navigate("artist/$id") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = OceanPanel) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(7.dp)) {
-                                    OceanCover(cover, Modifier.size(48.dp).clip(CircleShape))
-                                    Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+        if (picks.isNotEmpty() || local.isNotEmpty()) item(key = "featured") {
+            val count = picks.size.takeIf { it > 0 } ?: minOf(local.size, 5)
+            val pager = rememberPagerState { count }
+            val motion = oceansNavigationMillis() > 0
+            HorizontalPager(state = pager, pageSpacing = 12.dp, modifier = Modifier.fillMaxWidth()) { index ->
+                val remote = picks.getOrNull(index)
+                val song = local.getOrNull(index)
+                val artist = remote?.artists?.joinToString { it.name } ?: song?.artists?.joinToString { it.name }.orEmpty()
+                FeaturedTrack(
+                    title = remote?.title ?: song?.title ?: return@HorizontalPager, artist = artist,
+                    cover = remote?.thumbnail ?: song?.thumbnailUrl,
+                    label = when {
+                        remote != null -> "Para ti"
+                        offline -> "Descargas"
+                        else -> "Historial"
+                    },
+                    modifier = Modifier.graphicsLayer {
+                        val distance = if (motion) kotlin.math.abs(pager.getOffsetDistanceInPages(index)).coerceAtMost(1f) else 0f
+                        scaleX = 1f - .05f * distance
+                        scaleY = scaleX
+                        alpha = 1f - .25f * distance
+                    },
+                ) {
+                    if (remote != null) open(remote)
+                    else player?.playQueue(ListQueue(if (offline) "Descargas" else "Historial", local.map { it.toMediaItem() }, index))
+                }
+            }
+            if (count > 1) Row(Modifier.fillMaxWidth().padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+                repeat(count) { i ->
+                    val active = pager.currentPage == i
+                    Box(Modifier.size(if (active) 18.dp else 6.dp, 5.dp)
+                        .background(if (active) OceanCyan else MaterialTheme.colorScheme.outline, CircleShape))
+                }
+            }
+        } else if (prefs != null) item(key = "welcome_track") {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))) {
+                OceanArtwork(Modifier.matchParentSize(), quiet = true)
+                Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OceanKicker("Sesión sin conexión")
+                    Text("Pulso azul", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    OceansDemo(label = "Reproducir demo")
+                }
+            }
+        }
+        if (loading && picks.isEmpty()) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (local.isNotEmpty() && (picks.isNotEmpty() || local.size > 1)) item(key = "recent") {
+            OceanSection(if (offline) "Para escuchar sin conexión" else "Sigue escuchando")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(local.size, key = { local[it].id }) { index ->
+                    val song = local[index]
+                    OceanHomeCard(song.title, song.artists.joinToString { it.name }, song.thumbnailUrl) {
+                        player?.playQueue(ListQueue(if (offline) "Descargas" else "Historial", local.map { it.toMediaItem() }, index))
                     }
                 }
             }
-            if (failed && feed == TasteFeed() && !offline) item { TextButton(onClick = { refresh++ }) { Text("Reintentar sugerencias") } }
-            if (recommendations.isNotEmpty()) item { OceanHomeShelf("Sugerencias para ti", recommendations.take(24), ::open) }
-            if (!offline && trendingVideos.isNotEmpty()) item(key = "video_trending") {
+        }
+        if (!offline) {
+            if (!taste.complete && prefs != null) item(key = "personalize") {
+                OceanRow("Personaliza tu inicio", "Elige tus artistas y géneros favoritos",
+                    icon = R.drawable.tune, onClick = { nav.navigate(OceansTasteRoute) })
+            }
+            if (preferred.isNotEmpty()) item(key = "artists") {
+                OceanSection("Tus artistas")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    items(preferred, key = { it.first }) { (id, name, cover) ->
+                        OceanHomeCard(name, null, cover, true) { nav.navigate("artist/$id") }
+                    }
+                }
+            }
+            if (failed && feed == TasteFeed()) item { TextButton(onClick = { refresh++ }) { Text("Reintentar sugerencias") } }
+            if (recommendations.size > picks.size) item(key = "suggestions") {
+                OceanHomeShelf("Más para ti", recommendations.drop(picks.size), ::open)
+            }
+            if (trendingVideos.isNotEmpty()) item(key = "video_trending") {
                 OceansVideoShelf("Videos musicales en tendencia", trendingVideos, activeVideoShelf == "video_trending", nav)
             }
             if (feed.genres.isNotEmpty()) item { OceanHomeShelf("De tus géneros favoritos", clean(feed.genres), ::open) }
-            if (recent.isNotEmpty()) item {
-                OceanSection("Sigue escuchando")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(recent, key = { it.id }) { song ->
-                        OceanHomeCard(song.title, song.thumbnailUrl, false) { player?.playQueue(ListQueue("Historial", recent.map { it.toMediaItem() }, recent.indexOf(song))) }
-                    }
-                }
-            }
             if (feed.albums.isNotEmpty()) item { OceanHomeShelf("Álbumes y sencillos para ti", clean(feed.albums), ::open) }
             item {
                 OceanSection("De los artistas que sigues")
@@ -205,10 +271,10 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             if (feed.popularAlbums.isNotEmpty()) item { OceanHomeShelf("Álbumes populares", clean(feed.popularAlbums), ::open) }
             val releases = clean(explore?.newReleaseAlbums.orEmpty())
             if (releases.isNotEmpty()) item { OceanHomeShelf("Nuevos lanzamientos", releases, ::open) }
-            if (!offline && newVideos.isNotEmpty()) item(key = "video_new") {
+            if (newVideos.isNotEmpty()) item(key = "video_new") {
                 OceansVideoShelf("Lo último: videos musicales", newVideos, activeVideoShelf == "video_new", nav)
             }
-            if (!offline && personalVideos.isNotEmpty()) item(key = "video_personal") {
+            if (personalVideos.isNotEmpty()) item(key = "video_personal") {
                 OceansVideoShelf("Videos para ti", personalVideos, activeVideoShelf == "video_personal", nav)
             }
         }
@@ -222,15 +288,55 @@ private fun OceanHomeShelf(title: String?, entries: List<YTItem>, open: (YTItem)
         if (title != null) OceanSection(title)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(entries.take(24), key = { it.id }) { entry ->
-                OceanHomeCard(entry.title, entry.thumbnail, entry is ArtistItem) { open(entry) }
+                val artist = when (entry) {
+                    is SongItem -> entry.artists.joinToString { it.name }
+                    is AlbumItem -> entry.artists?.joinToString { it.name }
+                    else -> null
+                }
+                OceanHomeCard(entry.title, artist, entry.thumbnail, entry is ArtistItem) { open(entry) }
             }
         }
     }
 }
 @Composable
-private fun OceanHomeCard(title: String, thumbnail: String?, circle: Boolean, open: () -> Unit) {
-    Column(Modifier.width(132.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = open), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OceanCover(thumbnail, Modifier.size(132.dp).clip(if (circle) CircleShape else RoundedCornerShape(12.dp)))
-        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun OceanHomeCard(title: String, artist: String?, thumbnail: String?, circle: Boolean = false, open: () -> Unit) {
+    val side = if (circle) 88.dp else 144.dp
+    Column(Modifier.width(side).clip(RoundedCornerShape(14.dp)).clickable(onClick = open),
+        horizontalAlignment = if (circle) Alignment.CenterHorizontally else Alignment.Start) {
+        OceanCover(thumbnail, Modifier.size(side).clip(if (circle) CircleShape else RoundedCornerShape(14.dp)))
+        Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold, textAlign = if (circle) TextAlign.Center else TextAlign.Start,
+            maxLines = if (circle) 2 else 1, overflow = TextOverflow.Ellipsis)
+        if (!artist.isNullOrBlank()) Text(artist, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun FeaturedTrack(
+    title: String, artist: String, cover: String?, label: String, modifier: Modifier, play: () -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        .clickable(onClickLabel = "Reproducir $title", onClick = play)) {
+        val large = maxWidth >= 480.dp
+        val side = minOf(maxWidth * .40f, 242.dp)
+        OceanArtwork(Modifier.matchParentSize(), title.hashCode(), quiet = true)
+        Row(Modifier.fillMaxWidth().padding(if (large) 26.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                OceanKicker(label)
+                Text(title, Modifier.padding(top = 7.dp), style = if (large) MaterialTheme.typography.headlineLarge
+                    else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (artist.isNotBlank()) Text(artist, Modifier.padding(top = 3.dp),
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(if (large) 24.dp else 14.dp))
+                Box(Modifier.size(48.dp).background(OceanCyan, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.play), null, Modifier.size(26.dp), tint = OceanNavy)
+                }
+            }
+            OceanCover(cover, Modifier.size(side).clip(RoundedCornerShape(16.dp)))
+        }
     }
 }
