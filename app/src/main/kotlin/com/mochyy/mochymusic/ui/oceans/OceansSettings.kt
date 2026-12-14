@@ -38,14 +38,17 @@ internal const val OceansPersonalizationRoute = "oceans_personalization"
 internal fun OceansSettings(nav: NavController) {
     val (connectionSound, setConnectionSound) = rememberPreference(OceansConnectionSoundKey, true)
     OceanPage("Ajustes", heading = {
-        OceanHeading("Ajustes") { OceansWaveMark(Modifier.size(38.dp)) }
+        OceanHeading("Ajustes", "Oceans · ${BuildConfig.VERSION_NAME}") { OceansWaveMark(Modifier.size(38.dp)) }
     }) {
-        if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
-            item(key = "account") {
-                OceansSettingsGroup {
-                    OceansSettingsLink(R.drawable.person, "Cuenta y Pase Oceans", "Inicio de sesión y biblioteca en la nube") {
-                        nav.navigate(OceansAccountRoute)
-                    }
+        item(key = "account") {
+            Surface(
+                modifier = Modifier.fillMaxWidth(), color = OceanCyan, shape = RoundedCornerShape(26.dp)) {
+                Column(Modifier.padding(20.dp)) {
+                    Text("Cuenta y Pase Oceans", style = MaterialTheme.typography.titleLarge)
+                    Text("Perfil local de prueba · Google o correo", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { nav.navigate(OceansAccountRoute) }, colors = ButtonDefaults.buttonColors(
+                        containerColor = OceanNavy, contentColor = OceanCyan)) { Text("Abrir mi cuenta") }
                 }
             }
         }
@@ -79,9 +82,12 @@ internal fun OceansSettings(nav: NavController) {
 
 @Composable
 private fun OceansSettingsGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    val progress by animateFloatAsState(if (visible) 1f else 0f, tween(oceansNavigationMillis()), label = "settings-group")
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).offset(y = (8 * (1f - progress)).dp)) {
         if (title != null) OceanSection(title)
-        Surface(shape = RoundedCornerShape(20.dp), color = OceanPanel) {
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             Column(Modifier.fillMaxWidth().padding(8.dp), content = content)
         }
     }
@@ -160,7 +166,7 @@ internal fun OceansAppearance(nav: NavController) {
         item {
             val styles = listOf(
                 PlayerBackgroundStyle.AMBIENT to "Ambiente",
-                PlayerBackgroundStyle.DARK_GRADIENT to "Gradiente nocturno",
+                PlayerBackgroundStyle.DARK_GRADIENT to "Bruma",
                 PlayerBackgroundStyle.COVER_GRADIENT to "Gradiente de portada",
                 PlayerBackgroundStyle.SOLID to "Sólido",
             )
@@ -202,6 +208,9 @@ internal fun OceansAbout(nav: NavController) {
             OceanRow("Oceans", "Reproductor de música para Android", showArtwork = true)
             OceanWave(Modifier.fillMaxWidth().height(80.dp))
         }
+        item { OceanRow("Proyecto original", "Mochy Music de realidkroo · GPL-3.0", onClick = {
+            links.openUri("https://github.com/realidkroo/mochy-music")
+        }) }
         item { OceanRow("Creadores de Oceans", "Daner y Lucas", icon = R.drawable.person) }
         item { OceanRow("Código de Oceans", "GitHub", onClick = { links.openUri("https://github.com/moreno1922009-rgb/Music-Project") }) }
         item { OceanRow("Licencia GPL-3.0", "Avisos originales y licencia del código", onClick = {

@@ -58,7 +58,7 @@ import com.mochyy.mochymusic.utils.makeTimeString
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
 
-private enum class PlayerPanel { Cover, Video, Lyrics, Queue }
+private enum class PlayerPanel { Cover, Video, Lyrics, Queue, QueueEditor }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -136,7 +136,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
             }
             if (panel != PlayerPanel.Video && background != PlayerBackgroundStyle.SOLID) {
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    listOf(OceanNavy.copy(alpha = .75f), OceanNavy.copy(alpha = .86f), OceanNavy),
+                    listOf(OceanPanel.copy(alpha = .91f), OceanNavy.copy(alpha = .88f), OceanNavy),
                 )))
             }
             Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 18.dp),
@@ -144,7 +144,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DockButton(R.drawable.expand_more, "Cerrar reproductor", state::collapseSoft)
                     Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                        Text("Reproduciendo", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                        Text("Oceans", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (track.album.isNotBlank()) Text(track.album, style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -154,7 +154,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                             if (panel == PlayerPanel.Video) "Cambiar a audio" else "Cambiar a video",
                             { panel = if (panel == PlayerPanel.Video) PlayerPanel.Cover else PlayerPanel.Video },
                             enabled = panel == PlayerPanel.Video || videoAllowed,
-                            tint = if (panel == PlayerPanel.Video) OceanCyan else Color.White)
+                            tint = if (panel == PlayerPanel.Video) OceanCyan else OceanInk)
                     }
                     Box {
                         TextButton(onClick = { styleMenu = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -163,7 +163,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                         }
                         DropdownMenu(expanded = styleMenu, onDismissRequest = { styleMenu = false }) {
                             OceansPlayerStyle.entries.forEach { style ->
-                                DropdownMenuItem(text = { Text(style.label, color = if (style == playerStyle) OceanCyan else Color.White) },
+                                DropdownMenuItem(text = { Text(style.label, color = if (style == playerStyle) OceanCyan else OceanInk) },
                                     modifier = Modifier.semantics { selected = style == playerStyle }, onClick = {
                                     setPlayerStyle(style)
                                     panel = PlayerPanel.Cover
@@ -206,19 +206,19 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                                 } else artwork()
                             }
                             PlayerPanel.Video -> Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(10.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
+                                .clip(RoundedCornerShape(10.dp)).background(OceanPanel), contentAlignment = Alignment.Center) {
                                 if (videoAllowed && lookup.video != null) {
                                     OceanCover(track.thumbnailUrl, Modifier.fillMaxSize())
                                     YouTubeVideoBackground(lookup.video, transport.isPlaying, glassState = null,
                                         modifier = Modifier.fillMaxSize(), fit = { 1f })
                                 } else {
                                     OceanCover(track.thumbnailUrl, Modifier.fillMaxSize())
-                                    Surface(color = Color.Black.copy(alpha = .8f), shape = RoundedCornerShape(12.dp)) {
+                                    Surface(color = OceanPanel.copy(alpha = .8f), shape = RoundedCornerShape(12.dp)) {
                                         Text(when {
                                             !videoAllowed -> "Video no disponible con esta conexión"
                                             lookup.searching -> "Buscando videoclip…"
                                             else -> "No se encontró un videoclip"
-                                        }, Modifier.padding(12.dp), color = Color.White)
+                                        }, Modifier.padding(12.dp), color = OceanInk)
                                     }
                                 }
                             }
@@ -227,8 +227,9 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                                 contentBottomInset = 0.dp, showHeader = false, onSwitchSource = { sources = true },
                                 modifier = Modifier.fillMaxSize(), oceanStyle = lyricsStyle,
                             )
-                            PlayerPanel.Queue -> QueueScreen(
-                                onClose = { panel = PlayerPanel.Cover }, contentBottomInset = 0.dp,
+                            PlayerPanel.Queue -> OceansQueue(connection) { panel = PlayerPanel.QueueEditor }
+                            PlayerPanel.QueueEditor -> QueueScreen(
+                                onClose = { panel = PlayerPanel.Queue }, contentBottomInset = 0.dp,
                                 controlsClearance = 0.dp, showHeader = false, modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -248,7 +249,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                                     onClickLabel = "Abrir perfil del artista", onClick = { openRoute("artist/$artistId") },
                                 )).heightIn(min = 56.dp), verticalArrangement = Arrangement.Center) {
                                 Text(current.title, style = MaterialTheme.typography.headlineSmall,
-                                    letterSpacing = (-.6).sp, fontWeight = FontWeight.Bold, color = Color.White,
+                                    letterSpacing = (-.6).sp, fontWeight = FontWeight.Bold, color = OceanInk,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(current.artist, style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -262,7 +263,13 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                         ) {
                             Icon(painterResource(if (track.liked) R.drawable.favorite else R.drawable.favorite_border),
                                 if (track.liked) "Quitar de favoritos" else "Agregar a favoritos",
-                                tint = if (track.liked) OceanCyan else Color.White)
+                                tint = if (track.liked) OceanCyan else OceanInk)
+                        }
+                    }
+                    val failure by connection.error.collectAsStateWithLifecycle()
+                    if (failure != null) {
+                        OceanRow("No se pudo reproducir", "Comprueba la conexión o el archivo.") {
+                            TextButton(onClick = { connection.player.prepare(); connection.play() }) { Text("Reintentar") }
                         }
                     }
                     OceansPlayerProgress(connection, track.mediaId)
@@ -270,7 +277,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                         verticalAlignment = Alignment.CenterVertically) {
                         DockButton(R.drawable.shuffle, "Aleatorio", {
                             connection.player.shuffleModeEnabled = !transport.shuffleModeEnabled
-                        }, tint = if (transport.shuffleModeEnabled) OceanCyan else Color.White)
+                        }, tint = if (transport.shuffleModeEnabled) OceanCyan else OceanInk)
                         DockButton(R.drawable.skip_previous, "Anterior", connection::seekToPrevious, transport.canSkipPrevious)
                         DockPlayPause(transport, connection::togglePlayPause, large = true)
                         DockButton(R.drawable.skip_next, "Siguiente", connection::seekToNext, transport.canSkipNext)
@@ -281,7 +288,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                                     Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
                                     else -> Player.REPEAT_MODE_OFF
                                 }
-                            }, tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) Color.White else OceanCyan)
+                            }, tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) OceanInk else OceanCyan)
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -331,12 +338,15 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
                 }
             }, confirmButton = { TextButton(onClick = { editingShortcut = null }) { Text("Cerrar") } })
     }
-    BackHandler(enabled = state.isExpanded && panel != PlayerPanel.Cover) { panel = PlayerPanel.Cover }
+    BackHandler(enabled = state.isExpanded && panel != PlayerPanel.Cover) {
+        panel = if (panel == PlayerPanel.QueueEditor) PlayerPanel.Queue else PlayerPanel.Cover
+    }
     if (menu) AlertDialog(onDismissRequest = { menu = false }, title = { Text("Opciones de canción") },
         text = {
             Column {
                 Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { addToPlaylist = metadata; menu = false }, enabled = metadata != null) { Text("Añadir a playlist") }
+                TextButton(onClick = { openRoute("oceans_recent") }) { Text("Reproducidas recientemente") }
                 TextButton(onClick = { panel = PlayerPanel.Queue; menu = false }) { Text("Abrir cola") }
                 TextButton(onClick = { panel = PlayerPanel.Lyrics; menu = false }) { Text("Ver letras") }
                 TextButton(onClick = { openRoute("audio_lab") }) { Text("Audio Lab") }
@@ -397,7 +407,7 @@ private fun PlayerLayout(
                 verticalAlignment = Alignment.CenterVertically) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center, content = media)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Column(Modifier.widthIn(max = 460.dp).verticalScroll(rememberScrollState()), content = controls)
+                    Column(Modifier.widthIn(max = 460.dp).consoleSurface().verticalScroll(rememberScrollState()), content = controls)
                 }
             }
         } else {
@@ -405,7 +415,7 @@ private fun PlayerLayout(
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 14.dp),
                     contentAlignment = Alignment.Center, content = media)
-                Column(Modifier.widthIn(max = 520.dp).heightIn(max = limit).verticalScroll(rememberScrollState()),
+                Column(Modifier.widthIn(max = 520.dp).heightIn(max = limit).consoleSurface().verticalScroll(rememberScrollState()),
                     content = controls)
             }
         }
@@ -428,3 +438,9 @@ private fun RowScope.PlayerShortcut(
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+
+@Composable
+private fun Modifier.consoleSurface(): Modifier = this
+    .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f), RoundedCornerShape(30.dp))
+    .padding(horizontal = 10.dp, vertical = 8.dp)

@@ -35,8 +35,40 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
     val tracks = loaded.orEmpty()
     val editable = list?.playlist?.let { it.isEditable && it.browseId == null } == true
     var rename by rememberSaveable(id) { mutableStateOf(false) }
-    var name by rememberSaveable(id) { mutableStateOf("") }
-    var description by rememberSaveable(id) { mutableStateOf("") }
+    var confirmDelete by rememberSaveable(id) { mutableStateOf(false) }
+    var ordering by rememberSaveable(id) { mutableStateOf(false) }
+    var writing by remember(id) { mutableStateOf(false) }
+    var error by remember(id) { mutableStateOf<String?>(null) }
+
+    fun change(trackId: Int? = null, offset: Int = 0) {
+        if (writing) return
+        writing = true
+        error = null
+        scope.launch {
+            try {
+                db.withTransaction {
+                    val current = checkNotNull(playlistEntityBlocking(id))
+                    check(current.isEditable && current.browseId == null)
+                    if (trackId == null) {
+                        delete(current)
+                    } else {
+                        val rows = playlistSongMaps(id, 0)
+                        val from = rows.indexOfFirst { it.id == trackId }
+                        if (from < 0 || from + offset !in rows.indices) return@withTransaction
+                        move(id, rows[from].position, rows[from + offset].position)
+                        update(current.copy(lastUpdateTime = LocalDateTime.now()))
+                    }
+                }
+                if (trackId == null) nav.navigateUp()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "No se pudo modificar la lista. Vuelve a intentarlo."
+            } finally {
+                writing = false
+            }
+        }
+    }
     var removeId by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     val removing = tracks.firstOrNull { it.map.id == removeId }
 
@@ -74,11 +106,16 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
                             Text("Aleatorio")
                         }
                     }
-                    if (editable) TextButton(onClick = {
-                        name = list.title
-                        description = list.playlist.description.orEmpty()
-                        rename = true
-                    }) { Text("Editar detalles") }
+                    if (editable) {
+                        Row {
+                            TextButton(onClick = { rename = true }, enabled = !writing) { Text("Editar") }
+                            TextButton(onClick = { ordering = !ordering }, enabled = !writing && tracks.size > 1) {
+                                Text(if (ordering) "Listo" else "Ordenar")
+                            }
+                            TextButton(onClick = { confirmDelete = true }, enabled = !writing) { Text("Eliminar") }
+                        }
+                    }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     TextButton(onClick = { nav.navigate("local_playlist/$id") }) { Text("Gestionar lista y transiciones") }
                 }
                 if (tracks.isEmpty()) item { OceanRow("Lista vacía", "Agrega canciones desde Buscar o Biblioteca.") }
@@ -87,7 +124,10 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
                     val toggleLike = oceanLikeAction(song.song.id, song.song.liked)
                     OceanRow(song.song.title, song.artists.joinToString { it.name }, song.song.thumbnailUrl, true,
                         onClick = { play(tracks, index) }) {
-                        if (player != null) OceanTrackActions(
+                        if (ordering && editable && tracks.size > 1) {
+                            DockButton(R.drawable.arrow_upward, "Subir pista", { change(track.map.id, -1) }, !writing && index > 0)
+                            DockButton(R.drawable.arrow_downward, "Bajar pista", { change(track.map.id, 1) }, !writing && index < tracks.lastIndex)
+                        } else if (player != null) OceanTrackActions(
                             onNext = { player.playNext(song.toMediaItem()) },
                             onQueue = { player.addToQueue(song.toMediaItem()) },
                             liked = song.song.liked,
@@ -100,27 +140,15 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
             }
         }
     }
-    if (rename && editable && list != null) AlertDialog(
-        onDismissRequest = { rename = false },
-        title = { Text("Editar playlist") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it.take(80) }, singleLine = true, label = { Text("Nombre de la lista") })
-                OutlinedTextField(description, { description = it.take(240) }, maxLines = 3, label = { Text("Descripción") })
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = {
-                val title = name.trim()
-                val detail = description.trim().takeIf { it.isNotEmpty() }
-                db.transaction {
-                    playlistEntityBlocking(id)?.takeIf { it.isEditable && it.browseId == null }
-                        ?.let { update(it.copy(name = title, description = detail, lastUpdateTime = LocalDateTime.now())) }
-                }
-                rename = false
-            }) { Text("Guardar") }
-        },
-        dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancelar") } },
+    if (rename && editable && list != null) OceansPlaylistEditor(
+        onDismiss = { rename = false }, onCreated = { rename = false }, original = list.playlist,
+    )
+    if (confirmDelete && editable && list != null) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Eliminar playlist") },
+        text = { Text("Se eliminará «${list.title}». Las canciones seguirán en la biblioteca.") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; change() }) { Text("Eliminar") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") } },
     )
     if (editable && removing != null) AlertDialog(
         onDismissRequest = { removeId = null },

@@ -103,7 +103,7 @@ internal fun OceansLaunchOverlay(enabled: Boolean, essentialsReady: Boolean) {
                         val enter = ((t - (.32f + index * .018f)) / .18f).coerceIn(0f, 1f)
                         alpha = enter
                         translationY = 7.dp.toPx() * (1f - enter)
-                    }, color = androidx.compose.ui.graphics.Color.White, style = style)
+                    }, color = OceanInk, style = style)
                 }
             }
         }

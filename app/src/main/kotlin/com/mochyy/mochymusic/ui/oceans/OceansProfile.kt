@@ -35,6 +35,9 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
             }
         }
     }) {
+        if (account.signedIn) item {
+            OceansPass(account.displayName.orEmpty(), account.number, account.avatarUrl)
+        }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 listOf(artists.size to "Artistas", playlists.size to "Listas", liked.size to "Favoritos").forEach { (count, label) ->
@@ -46,14 +49,14 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
             }
         }
         item { OceanRow("Estadísticas de reproducción", "Minutos, artistas y canciones por semana", onClick = { nav.navigate(OceansWeeklyStatsRoute) }) }
-        item { OceanRow("Recientes", "Historial de reproducción", onClick = { nav.navigate("history") }) }
+        item { OceanRow("Recientes", "Historial de reproducción", onClick = { nav.navigate("oceans_recent") }) }
         item { OceanRow("Mis gustos musicales", onClick = { nav.navigate(OceansTasteRoute) }) }
         item { OceanRow("Artistas que sigo", onClick = { nav.navigate("library/artists") }) }
         if (!youtubeSignedIn) item { OceanRow("Conectar YouTube", "Para seguir canales y sincronizar suscripciones", onClick = { nav.navigate(YouTubeLoginRoute) }) }
         item { OceanRow("Configuración y privacidad", onClick = { nav.navigate(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) }) }
         item { OceanRow("Importar y sincronizar", onClick = { nav.navigate(com.mochyy.mochymusic.ui.screens.settings.importsync.ImportSyncRoute) }) }
         if (account.signedIn) item {
-            OceanRow("Sincronización musical", account.tasteSyncStatus ?: "Gustos musicales en la nube", onClick = { account.syncTaste() })
+            if (!account.localOnly) OceanRow("Sincronización musical", account.tasteSyncStatus ?: "Gustos musicales en la nube", onClick = { account.syncTaste() })
             TextButton(onClick = { account.signOut(); nav.navigateUp() }, enabled = !account.busy) { Text("Cerrar sesión") }
         }
     }

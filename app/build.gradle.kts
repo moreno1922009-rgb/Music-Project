@@ -29,25 +29,15 @@ extensions.configure<ApplicationExtension> {
         applicationId = "app.oceans.music.next"
         minSdk = 24
         targetSdk = 37
-        versionCode = 81
-        versionName = "0.8.0"
+        versionCode = 82
+        versionName = "0.8.0-B2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
 
-        val oceansSupabaseUrl = (providers.gradleProperty("OCEANS_SUPABASE_URL").orNull
-            ?: System.getenv("OCEANS_SUPABASE_URL")).orEmpty().trim().trimEnd('/')
-        val oceansSupabaseKey = (providers.gradleProperty("OCEANS_SUPABASE_PUBLISHABLE_KEY").orNull
-            ?: System.getenv("OCEANS_SUPABASE_PUBLISHABLE_KEY")).orEmpty().trim()
-        require(oceansSupabaseUrl.isEmpty() == oceansSupabaseKey.isEmpty()) {
-            "Configure both the Oceans Supabase project URL and publishable key."
-        }
-        require(oceansSupabaseUrl.isEmpty() || Regex("https://[a-z0-9-]+[.]supabase[.]co").matches(oceansSupabaseUrl)) {
-            "Use the HTTPS URL of the development project on supabase.co."
-        }
-        require(oceansSupabaseKey.isEmpty() || Regex("sb_publishable_[A-Za-z0-9_-]+").matches(oceansSupabaseKey)) {
-            "Oceans accepts only a Supabase publishable key."
-        }
+        // B2 is local-only even if CI has credentials for an earlier release.
+        val oceansSupabaseUrl = ""
+        val oceansSupabaseKey = ""
         buildConfigField("String", "OCEANS_SUPABASE_URL", "\"$oceansSupabaseUrl\"")
         buildConfigField("String", "OCEANS_SUPABASE_PUBLISHABLE_KEY", "\"$oceansSupabaseKey\"")
 

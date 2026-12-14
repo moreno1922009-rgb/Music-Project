@@ -40,6 +40,7 @@ fun MochyTheme(
     darkTheme: Boolean = ForceDarkTheme,
     pureBlack: Boolean = false,
     darkPalette: ColorScheme? = null,
+    lightPalette: ColorScheme? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -72,7 +73,7 @@ fun MochyTheme(
                 surfaceTint = Color(0xFF05E0F2)
             )
         } else {
-            lightColorScheme(
+            lightPalette ?: lightColorScheme(
                 primary = Color.Black,
                 onPrimary = Color.White,
                 primaryContainer = Color(0xFFE0E0E0),

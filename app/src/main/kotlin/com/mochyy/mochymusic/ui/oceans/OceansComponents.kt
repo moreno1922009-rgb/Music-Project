@@ -48,7 +48,9 @@ internal fun OceanPage(
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxSize().background(OceanNavy).imePadding(),
+        modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(OceanPanel, OceanNavy, OceanNavy), endY = with(androidx.compose.ui.platform.LocalDensity.current) { 340.dp.toPx() },
+        )).imePadding(),
         contentPadding = PaddingValues(
             start = 20.dp, end = 20.dp,
             top = maxOf(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 20.dp, 24.dp),

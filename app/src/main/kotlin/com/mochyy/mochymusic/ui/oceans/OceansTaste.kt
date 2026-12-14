@@ -149,7 +149,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
                             it[genreKey(user)] = tasteJson.encodeToString(selectedGenres)
                             if (user != null) it[tastePendingKey(user)] = true
                         }
-                        if (user != null) account.syncTaste()
+                        if (!account.localOnly && user != null) account.syncTaste()
                         nav.navigateUp()
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (_: Exception) { error = true }

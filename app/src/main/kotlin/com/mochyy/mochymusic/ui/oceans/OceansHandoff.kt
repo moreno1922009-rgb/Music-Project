@@ -39,6 +39,7 @@ internal val LocalOceansHandoff = compositionLocalOf<OceansHandoff?> { null }
 
 @Composable
 internal fun rememberOceansHandoff(account: OceansAccountViewModel, connection: PlayerConnection?): OceansHandoff? {
+    if (account.localOnly) return null
     val accountId = account.userId ?: return null
     connection ?: return null
     val context = LocalContext.current.applicationContext

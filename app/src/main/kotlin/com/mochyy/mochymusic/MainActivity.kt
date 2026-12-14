@@ -552,17 +552,13 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val useDarkTheme = ForceDarkTheme
+        val useDarkTheme = false
 
         LaunchedEffect(useDarkTheme) {
             setSystemBarAppearance(useDarkTheme)
         }
 
-        val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-        // Pure black only makes sense on top of the dark scheme; forcing it in light mode
-        // paints a black background under light-mode colours and the app looks dark on a
-        // phone set to light.
-        val pureBlack = pureBlackEnabled && useDarkTheme
+        val pureBlack = false
 
         val (selectedThemeColorInt) = rememberPreference(SelectedThemeColorKey, defaultValue = DefaultThemeColor.toArgb())
         val selectedThemeColor = Color(selectedThemeColorInt)
@@ -627,7 +623,7 @@ class MainActivity : ComponentActivity() {
         MochyTheme(
             darkTheme = useDarkTheme,
             pureBlack = pureBlack,
-            darkPalette = oceansPalette.colors,
+            lightPalette = oceansPalette.colors,
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -711,7 +707,7 @@ class MainActivity : ComponentActivity() {
                     androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = this@MainActivity)
                 val linkedUser = account.userId
                 LaunchedEffect(linkedUser, database) {
-                    if (linkedUser != null && !isTelevision()) {
+                    if (!account.localOnly && linkedUser != null && !isTelevision()) {
                         this@MainActivity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                             account.watchLibrary(database, linkedUser)
                         }
@@ -725,7 +721,7 @@ class MainActivity : ComponentActivity() {
                             com.mochyy.mochymusic.ui.oceans.readOceansTaste(it, account.userId).complete
                     } ?: false
                 }
-                val needsWelcome = com.mochyy.mochymusic.account.OceansSupabase.configured &&
+                val needsWelcome =
                     !account.signedIn && tastePrefs?.get(com.mochyy.mochymusic.ui.oceans.OceansWelcomeSeenKey) != true
                 val authRoute = currentRoute == com.mochyy.mochymusic.ui.oceans.OceansWelcomeRoute ||
                     currentRoute == com.mochyy.mochymusic.ui.oceans.OceansAccountRoute

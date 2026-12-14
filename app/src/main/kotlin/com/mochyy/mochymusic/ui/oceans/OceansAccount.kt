@@ -26,7 +26,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.mochyy.mochymusic.account.OceansAccountViewModel
 import com.mochyy.mochymusic.account.OceansAccountViewModel.Page
-import com.mochyy.mochymusic.account.OceansSupabase
+
 
 internal const val OceansAccountRoute = "oceans_account"
 internal const val OceansWelcomeRoute = "oceans_welcome"
@@ -41,7 +41,7 @@ internal fun OceansAccount(
     onRecoveryHandled: () -> Unit = {},
     vm: OceansAccountViewModel = viewModel(),
 ) {
-    if (!OceansSupabase.configured) return
+
     val prefs = androidx.compose.ui.platform.LocalContext.current.applicationContext.dataStore
     val scope = rememberCoroutineScope()
     val database = LocalDatabase.current
@@ -99,8 +99,8 @@ internal fun OceansAccount(
         }
     }
     var email by rememberSaveable { mutableStateOf("") }
-    var password by remember(vm.page) { mutableStateOf("") }
-    var passwordVisible by remember(vm.page) { mutableStateOf(false) }
+    var password by remember(vm.page, vm.signedIn) { mutableStateOf("") }
+    var passwordVisible by remember(vm.page, vm.signedIn) { mutableStateOf(false) }
     var code by remember(vm.page) { mutableStateOf("") }
     val title = when (vm.page) {
         Page.SignIn -> "Iniciar sesión"
@@ -119,7 +119,7 @@ internal fun OceansAccount(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (!vm.signedIn) OceanCover(null, Modifier.size(68.dp))
+                if (!vm.signedIn) OceansWaveMark(Modifier.size(48.dp))
                 OceanWave(Modifier.widthIn(max = 320.dp).fillMaxWidth().height(28.dp))
                 val firstName = vm.displayName?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() }
                 Text(when {
@@ -128,7 +128,7 @@ internal fun OceansAccount(
                     else -> "Cuenta Oceans"
                 },
                     style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                Text("Tu música, a tu manera.", style = MaterialTheme.typography.bodyMedium,
+                Text(if (vm.localOnly) "B2 · Perfil local de prueba" else "Tu música, a tu manera.", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         },
@@ -139,15 +139,19 @@ internal fun OceansAccount(
                 if (vm.number == null && !vm.busy) {
                     TextButton(onClick = vm::reloadPass) { Text("Reintentar carga del pase") }
                 }
-                if (firstLaunch) {
+                if (firstLaunch || vm.localOnly) {
                     Button(onClick = { enter() }, enabled = !entering,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Entrar a Oceans") }
                 }
-                OceanRow("Sincronización musical", vm.tasteSyncStatus ?: "Sincroniza tus artistas y géneros con la nube.")
-                TextButton(onClick = vm::syncTaste, enabled = !vm.busy) { Text("Sincronizar ahora") }
-                OceanRow("Biblioteca de cuenta", vm.librarySyncStatus ?: "Combina tu biblioteca local con la de tu cuenta.")
-                TextButton(onClick = { confirmLibrarySync = true }, enabled = !vm.busy) {
-                    Text("Sincronizar biblioteca")
+                if (vm.localOnly) {
+                    OceanRow("Pase de este dispositivo", "Los perfiles de prueba comparten la biblioteca local. La sincronización está desactivada.")
+                } else {
+                    OceanRow("Sincronización musical", vm.tasteSyncStatus ?: "Sincroniza tus artistas y géneros con la nube.")
+                    TextButton(onClick = vm::syncTaste, enabled = !vm.busy) { Text("Sincronizar ahora") }
+                    OceanRow("Biblioteca de cuenta", vm.librarySyncStatus ?: "Combina tu biblioteca local con la de tu cuenta.")
+                    TextButton(onClick = { confirmLibrarySync = true }, enabled = !vm.busy) {
+                        Text("Sincronizar biblioteca")
+                    }
                 }
                 if (!firstLaunch) TextButton(onClick = vm::signOut, enabled = !vm.busy) { Text("Cerrar sesión") }
             }
@@ -169,16 +173,30 @@ internal fun OceansAccount(
                     Surface(
                         modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
                         shape = RoundedCornerShape(24.dp),
-                        color = OceanPanel.copy(alpha = 0.55f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         border = BorderStroke(1.dp, OceanCyan.copy(alpha = 0.18f)),
                     ) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(title, style = MaterialTheme.typography.titleLarge, color = OceanCyan)
-                            if (vm.page == Page.SignIn) Text(
+                            if (vm.localOnly) Text("Google simula el perfil Marina. Crea tu perfil con un correo de prueba y una clave de 8 caracteres o más.", style = MaterialTheme.typography.bodyMedium)
+                            else if (vm.page == Page.SignIn) Text(
                                 "Accede a tu cuenta y a tu Pase Oceans.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (vm.page == Page.SignIn) {
+                                OutlinedButton(
+                                    onClick = vm::startGoogle, enabled = !vm.busy,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = buttonShape,
+                                    border = BorderStroke(1.dp, OceanCyan.copy(alpha = 0.45f)),
+                                ) {
+                                    Text("G", style = MaterialTheme.typography.titleLarge, color = OceanCyan)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("Continuar con Google", color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                Text("o usa el correo", modifier = Modifier.align(Alignment.CenterHorizontally),
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
                             if (withEmail) OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(),
                                 enabled = !vm.busy, label = { Text("Correo electrónico") }, singleLine = true,
                                 shape = fieldShape, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
@@ -196,10 +214,12 @@ internal fun OceansAccount(
                                         Text(if (passwordVisible) "Ocultar" else "Ver", style = MaterialTheme.typography.labelMedium)
                                     }
                                 })
-                            if (vm.page == Page.SignIn) {
+                            if (!vm.localOnly && vm.page == Page.SignIn) {
                                 TextButton(onClick = { vm.show(Page.Recover) }, enabled = !vm.busy,
                                     modifier = Modifier.align(Alignment.End)) { Text("Olvidé mi contraseña") }
                             }
+                            if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            vm.notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                             if (vm.page != Page.AwaitRecovery) Button(
                                 onClick = { passwordVisible = false; vm.submit(email, password, code) },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
@@ -209,29 +229,13 @@ internal fun OceansAccount(
                                     (!withPassword || password.length >= minPassword),
                             ) { Text(title, style = MaterialTheme.typography.titleSmall) }
                             if (vm.page == Page.SignIn) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    HorizontalDivider(Modifier.weight(1f), color = OceanCyan.copy(alpha = 0.2f))
-                                    Text("o continúa con", style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    HorizontalDivider(Modifier.weight(1f), color = OceanCyan.copy(alpha = 0.2f))
-                                }
-                                OutlinedButton(
-                                    onClick = vm::startGoogle, enabled = !vm.busy,
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = buttonShape,
-                                    border = BorderStroke(1.dp, OceanCyan.copy(alpha = 0.45f)),
-                                ) {
-                                    Text("G", style = MaterialTheme.typography.titleLarge, color = OceanCyan)
-                                    Spacer(Modifier.width(10.dp))
-                                    Text("Continuar con Google", color = MaterialTheme.colorScheme.onSurface)
-                                }
                                 HorizontalDivider(color = OceanCyan.copy(alpha = 0.15f))
                                 Text("¿No tienes una cuenta?", modifier = Modifier.align(Alignment.CenterHorizontally),
                                     style = MaterialTheme.typography.bodyMedium)
                                 OutlinedButton(onClick = { vm.show(Page.Register) }, enabled = !vm.busy,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = buttonShape,
                                     border = BorderStroke(1.dp, OceanCyan.copy(alpha = 0.45f))) { Text("Crear cuenta") }
-                                TextButton(onClick = { vm.show(Page.Confirm) }, enabled = !vm.busy,
+                                if (!vm.localOnly) TextButton(onClick = { vm.show(Page.Confirm) }, enabled = !vm.busy,
                                     modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Ya tengo un código") }
                             } else {
                                 if (vm.page == Page.Confirm) {
@@ -251,8 +255,8 @@ internal fun OceansAccount(
                 }
             }
         }
-        if (vm.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        vm.notice?.let { message -> item { Text(message, style = MaterialTheme.typography.bodyMedium) } }
+        if (vm.busy && (vm.signedIn || vm.restoreFailed)) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (vm.signedIn || vm.restoreFailed) vm.notice?.let { message -> item { Text(message, style = MaterialTheme.typography.bodyMedium) } }
     }
     if (entering && entryMotion) {
         OceansWaterRings({ entryWave.value }, Offset(.52f, .79f), Modifier.fillMaxSize())

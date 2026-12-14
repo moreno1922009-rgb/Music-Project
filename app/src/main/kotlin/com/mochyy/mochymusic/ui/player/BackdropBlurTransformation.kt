@@ -24,7 +24,7 @@ class BackdropBlurTransformation(private val radiusPx: Int) : Transformation() {
         if (radiusPx <= 0) return input
         val width = input.width
         val height = input.height
-        if (width <= 1 || height <= 1) return input
+        if (width <= 0 || height <= 0 || (width == 1 && height == 1)) return input
 
         val pixels = IntArray(width * height)
         input.getPixels(pixels, 0, width, 0, 0, width, height)
@@ -38,10 +38,13 @@ class BackdropBlurTransformation(private val radiusPx: Int) : Transformation() {
 
 // three sliding-window box passes give a gaussian blur in o(w*h) regardless of radius, reusing one line buffer
 internal fun boxBlurPixels(pixels: IntArray, width: Int, height: Int, radius: Int) {
-    if (radius <= 0 || width <= 1 || height <= 1) return
-    val r = radius.coerceAtMost(max(width, height) - 1)
+    if (radius <= 0 || width <= 0 || height <= 0 || (width == 1 && height == 1)) return
+    val outer = radius.coerceAtMost(max(width, height) - 1)
     val scratch = IntArray(max(width, height))
-    repeat(3) {
+    // Two narrower windows and one full window approximate a Gaussian with sigma near radius.
+    // Round each pass to avoid darkening low-contrast detail through repeated truncation.
+    repeat(3) { pass ->
+        val r = if (pass == 1) outer else (outer - 1).coerceAtLeast(1)
         if (width > 1) boxBlurHorizontal(pixels, width, height, r.coerceAtMost(width - 1), scratch)
         if (height > 1) boxBlurVertical(pixels, width, height, r.coerceAtMost(height - 1), scratch)
     }
@@ -67,7 +70,7 @@ private fun boxBlurHorizontal(pixels: IntArray, width: Int, height: Int, radius:
             b += p and 0xFF
         }
         for (x in 0 until width) {
-            pixels[rowStart + x] = ((a / win) shl 24) or ((r / win) shl 16) or ((g / win) shl 8) or (b / win)
+            pixels[rowStart + x] = (((a + radius) / win) shl 24) or (((r + radius) / win) shl 16) or (((g + radius) / win) shl 8) or ((b + radius) / win)
             val addIdx = x + radius + 1
             val subIdx = x - radius
             val add = row[if (addIdx <= last) addIdx else last]
@@ -99,7 +102,7 @@ private fun boxBlurVertical(pixels: IntArray, width: Int, height: Int, radius: I
             b += p and 0xFF
         }
         for (y in 0 until height) {
-            pixels[y * width + x] = ((a / win) shl 24) or ((r / win) shl 16) or ((g / win) shl 8) or (b / win)
+            pixels[y * width + x] = (((a + radius) / win) shl 24) or (((r + radius) / win) shl 16) or (((g + radius) / win) shl 8) or ((b + radius) / win)
             val addIdx = y + radius + 1
             val subIdx = y - radius
             val add = col[if (addIdx <= last) addIdx else last]

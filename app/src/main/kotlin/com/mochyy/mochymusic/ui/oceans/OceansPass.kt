@@ -31,15 +31,16 @@ internal fun OceansPass(name: String, number: Long?, avatar: String?) {
     LaunchedEffect(reveal) {
         if (duration > 0) reveal.animateTo(1f, tween(duration * 2))
     }
-    val accent = OceanCyan
+    val accent = Color(0xFF80FFEB)
     val shape = RoundedCornerShape(24.dp)
     Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier.widthIn(max = 440.dp).fillMaxWidth().graphicsLayer {
                 alpha = reveal.value
                 translationY = (1f - reveal.value) * 22.dp.toPx()
-                rotationZ = -2f * (1f - reveal.value)
-            }.clip(shape).background(Brush.linearGradient(listOf(OceanNavy, OceanPanel, OceanNavy)))
+                rotationX = 24f * (1f - reveal.value)
+                rotationZ = -5f * (1f - reveal.value)
+            }.clip(shape).background(Brush.linearGradient(listOf(OceanInk, OceanCyan, OceanInk)))
                 .border(1.dp, accent.copy(alpha = .32f), shape),
         ) {
             Canvas(Modifier.matchParentSize()) {
@@ -56,18 +57,18 @@ internal fun OceansPass(name: String, number: Long?, avatar: String?) {
                         h * (.34f + .28f * t), w, h * (.45f + .27f * t))
                     drawPath(path, accent.copy(alpha = .20f + .32f * t), style = Stroke(.8.dp.toPx()))
                 }
-                drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = .43f), Color.Transparent)))
+                drawRect(Brush.horizontalGradient(listOf(OceanInk.copy(alpha = .52f), Color.Transparent)))
             }
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!avatar.isNullOrBlank()) OceanCover(avatar, Modifier.size(34.dp))
                     else OceansWaveMark(Modifier.size(34.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Oceans", Modifier.weight(1f), fontFamily = FontFamily.Serif, fontSize = 22.sp, color = Color.White)
+                    Text("Oceans", Modifier.weight(1f), fontFamily = FontFamily.SansSerif, fontSize = 22.sp, color = Color.White)
                     Text("PASE", style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp, color = accent)
                 }
                 Spacer(Modifier.height(54.dp))
-                Text(name, color = Color.White, fontFamily = FontFamily.Serif, fontSize = 23.sp,
+                Text(name, color = Color.White, fontFamily = FontFamily.SansSerif, fontSize = 23.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(number?.let { "#" + it.toString().padStart(6, '0') } ?: "Número pendiente",
                     color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 15.sp)

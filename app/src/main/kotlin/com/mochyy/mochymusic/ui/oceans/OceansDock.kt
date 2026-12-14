@@ -90,14 +90,14 @@ internal fun OceansDock(
                 if (fullControls) {
                     DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
                         if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", player::toggleLike,
-                        tint = if (track.liked) OceanCyan else Color.White)
+                        tint = if (track.liked) OceanCyan else OceanInk)
                     OceanTimestamp(player, total = false)
                     OceansWaveProgress(player, track.mediaId, Modifier.weight(1.4f))
                     OceanTimestamp(player, total = true)
                 }
                 if (fullControls) DockButton(R.drawable.shuffle, "Aleatorio", {
                     player.player.shuffleModeEnabled = !transport.shuffleModeEnabled
-                }, tint = if (transport.shuffleModeEnabled) OceanCyan else Color.White)
+                }, tint = if (transport.shuffleModeEnabled) OceanCyan else OceanInk)
                 if (fullControls || showPrevious) DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious,
                     enabled = transport.canSkipPrevious)
                 DockPlayPause(transport, player::togglePlayPause)
@@ -112,13 +112,13 @@ internal fun OceansDock(
                             else -> Player.REPEAT_MODE_OFF
                         }
                     },
-                    tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) Color.White else OceanCyan,
+                    tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) OceanInk else OceanCyan,
                 )
             }
             }
         }
             if (!wide && screens.isNotEmpty()) {
-                HorizontalDivider(color = Color.White.copy(alpha = 0.13f))
+                HorizontalDivider(color = OceanInk.copy(alpha = 0.13f))
                 val millis = oceansNavigationMillis()
                 BoxWithConstraints(Modifier.fillMaxWidth().height(55.dp)) {
                     val span = maxWidth / screens.size
@@ -170,7 +170,7 @@ private fun DockTrack(track: TrackInfo, onExpand: () -> Unit, modifier: Modifier
 @Composable
 internal fun DockPlayPause(transport: TransportState, onClick: () -> Unit, large: Boolean = false) {
     val millis = oceansNavigationMillis()
-    FilledIconButton(onClick, modifier = Modifier.size(if (large) 68.dp else 48.dp), shape = CircleShape) {
+    FilledIconButton(onClick, modifier = Modifier.size(if (large) 68.dp else 48.dp), shape = if (large) RoundedCornerShape(23.dp) else CircleShape) {
         Crossfade(transport.isPlaying, animationSpec = tween(millis / 2), label = "oceans-play-pause") { playing ->
             Icon(painterResource(if (playing) R.drawable.pause else R.drawable.play),
                 if (playing) "Pausar" else "Reproducir", tint = OceanNavy,
@@ -180,7 +180,7 @@ internal fun DockPlayPause(transport: TransportState, onClick: () -> Unit, large
 }
 
 @Composable
-internal fun DockButton(icon: Int, label: String, onClick: () -> Unit, enabled: Boolean = true, tint: Color = Color.White) {
+internal fun DockButton(icon: Int, label: String, onClick: () -> Unit, enabled: Boolean = true, tint: Color = OceanInk) {
     IconButton(onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
         Icon(painterResource(icon), label, tint = tint.copy(alpha = if (enabled) 1f else 0.35f),
             modifier = Modifier.size(21.dp))

@@ -197,7 +197,7 @@ internal fun OceansLibrary(nav: NavController) {
             }
         }
     }
-    if (creating) OceansCreatePlaylist(
+    if (creating) OceansPlaylistEditor(
         onDismiss = { creating = false },
         onCreated = { id ->
             filter = ""
@@ -246,14 +246,14 @@ private fun NewlyCreatedCover(title: String, artwork: String?) {
 }
 
 @Composable
-private fun OceansCreatePlaylist(onDismiss: () -> Unit, onCreated: (String) -> Unit) {
+internal fun OceansPlaylistEditor(onDismiss: () -> Unit, onCreated: (String) -> Unit, original: PlaylistEntity? = null) {
     val database = LocalDatabase.current
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val id = rememberSaveable { PlaylistEntity.generatePlaylistId() }
-    var title by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
-    var picture by rememberSaveable { mutableStateOf<String?>(null) }
+    val id = rememberSaveable { original?.id ?: PlaylistEntity.generatePlaylistId() }
+    var title by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(original?.description.orEmpty()) }
+    var picture by rememberSaveable { mutableStateOf(original?.thumbnailUrl) }
     var saving by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { result ->
@@ -267,7 +267,7 @@ private fun OceansCreatePlaylist(onDismiss: () -> Unit, onCreated: (String) -> U
         onDismissRequest = dismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        OceanPage("Nueva playlist", back = dismiss) {
+        OceanPage(if (original == null) "Nueva playlist" else "Editar playlist", back = dismiss) {
             item {
                 Column(
                     Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -302,13 +302,20 @@ private fun OceansCreatePlaylist(onDismiss: () -> Unit, onCreated: (String) -> U
                             val photo = picture
                             scope.launch {
                                 try {
-                                    val cover = photo?.let { PlaylistCoverStore.savePicked(context, id, Uri.parse(it)) }
+                                    val cover = if (photo == original?.thumbnailUrl) photo else photo?.let { PlaylistCoverStore.savePicked(context, id, Uri.parse(it)) }
                                     if (photo != null && cover == null) {
                                         error = "No se pudo abrir la foto. Prueba otra o usa la portada Oceans."
                                     } else {
                                         database.withTransaction {
-                                            insert(PlaylistEntity(id = id, name = name, description = detail,
-                                                thumbnailUrl = cover, isLocal = true, bookmarkedAt = LocalDateTime.now()))
+                                            if (original == null) {
+                                                insert(PlaylistEntity(id = id, name = name, description = detail,
+                                                    thumbnailUrl = cover, isLocal = true, bookmarkedAt = LocalDateTime.now()))
+                                            } else {
+                                                val current = checkNotNull(playlistEntityBlocking(id))
+                                                check(current.isEditable && current.browseId == null)
+                                                update(current.copy(name = name, description = detail, thumbnailUrl = cover,
+                                                    lastUpdateTime = LocalDateTime.now()))
+                                            }
                                         }
                                         onCreated(id)
                                     }
@@ -321,7 +328,7 @@ private fun OceansCreatePlaylist(onDismiss: () -> Unit, onCreated: (String) -> U
                                 }
                             }
                         },
-                    ) { Text(if (saving) "Guardando…" else "Crear playlist") }
+                    ) { Text(if (saving) "Guardando…" else if (original == null) "Crear playlist" else "Guardar cambios") }
                 }
             }
         }
@@ -351,7 +358,7 @@ internal fun OceanPlaylistCover(title: String, artwork: String?, showTitle: Bool
         if (!artwork.isNullOrBlank()) OceanCover(artwork, Modifier.matchParentSize())
         else OceanArtwork(Modifier.matchParentSize(), title.hashCode())
         if (showTitle) {
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, OceanNavy))))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, OceanInk))))
             Text(title, Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium, color = Color.White,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

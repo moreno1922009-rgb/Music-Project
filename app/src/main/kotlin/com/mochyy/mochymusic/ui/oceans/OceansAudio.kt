@@ -178,9 +178,31 @@ internal fun OceansAudioLab(
                             ticks.forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
                         }
                         if (!separatePresets) OceanPresetMenu(
-                            presets.firstOrNull { it.first == eq.presetId }?.second ?: "Preset personalizado", presets, vm::applyPreset,
+                            presets.firstOrNull { it.first == eq.presetId }?.second ?: "Curva personalizada", presets, vm::applyPreset,
                         )
-                        TextButton(onClick = { nav.navigate("equalizer") }) { Text("Editar bandas y AutoEQ") }
+                        var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        TextButton(onClick = { editing = !editing }) {
+                            Text(if (editing) "Ocultar bandas" else "Ajustar bandas")
+                        }
+                        androidx.compose.animation.AnimatedVisibility(visible = editing,
+                            enter = androidx.compose.animation.fadeIn(tween(oceansNavigationMillis())),
+                            exit = androidx.compose.animation.fadeOut(tween(oceansNavigationMillis()))) {
+                            Column(Modifier.fillMaxWidth()) {
+                                eq.nodes.forEachIndexed { index, band ->
+                                    val frequency = com.mochyy.mochymusic.viewmodels.frequencyLabel(band.frequency)
+                                    val gain = com.mochyy.mochymusic.viewmodels.gainLabel(band.gain)
+                                    OceanEffectSlider("$frequency  ·  $gain", band.gain.toFloat(), eq.enabled, -12f..12f) { value ->
+                                        vm.updateNode(index) { it.copy(gain = (value * 2).roundToInt() / 2.0, enabled = true) }
+                                    }
+                                }
+                                if (eq.nodes.isEmpty()) Text("Elige un ajuste o restaura la curva para añadir bandas.")
+                                OceanToggle("Preamplificación automática", eq.autoPreamp, vm::setAutoPreamp)
+                                if (!eq.autoPreamp) OceanEffectSlider("Preamplificación · ${com.mochyy.mochymusic.viewmodels.gainLabel(eq.preamp)}",
+                                    eq.preamp.toFloat(), eq.enabled, -12f..12f) { vm.setPreamp(it.toDouble()) }
+                                TextButton(onClick = vm::reset) { Text("Restaurar curva plana") }
+                            }
+                        }
+                        TextButton(onClick = { nav.navigate("equalizer") }) { Text("Filtros avanzados y AutoEQ") }
                     }
                 }
                 if (separatePresets) {
@@ -341,7 +363,7 @@ private fun OceanPresetsPanel(
                     .background(if (selected) OceanCyan.copy(alpha = 0.16f) else OceanNavy.copy(alpha = 0.42f))
                     .selectable(selected, role = Role.RadioButton, onClick = { choose(id) })
                     .heightIn(min = 40.dp).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, Modifier.weight(1f), color = if (selected) OceanCyan else Color.White,
+                    Text(name, Modifier.weight(1f), color = if (selected) OceanCyan else OceanInk,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (selected) Text("✓", color = OceanCyan)
                 }

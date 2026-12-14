@@ -120,8 +120,20 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     private var session: OceansSupabase.Session? = null
     private var recovery: OceansSupabase.Session? = null
 
+    val localOnly = !OceansSupabase.configured
+    private val identities: OceansIdentityProvider = DeviceIdentityProvider(app)
+
+    private fun openProfile(profile: OceansIdentity) {
+        userId = profile.id
+        number = profile.pass
+        displayName = profile.name
+        page = Page.SignIn
+        restoreFailed = false
+        signedIn = true
+    }
+
     init {
-        if (OceansSupabase.configured) restore()
+        restore()
     }
 
     fun show(next: Page) {
@@ -133,6 +145,10 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
 
     fun submit(email: String, password: String, code: String) = perform {
         val address = email.trim()
+        if (localOnly) {
+            openProfile(identities.email(address, password, page == Page.Register))
+            return@perform
+        }
         when (page) {
             Page.SignIn -> openSession(OceansSupabase.signIn(address, password))
             Page.Register -> {
@@ -160,6 +176,10 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
 
     fun startGoogle() = perform {
         if (signedIn || restoreFailed) return@perform
+        if (localOnly) {
+            openProfile(identities.google())
+            return@perform
+        }
         val verifier = Pkce.randomCode(48)
         storeEncrypted(googleVerifierFile, verifier, "$domain:google", required = true)
         val uri = OceansSupabase.googleAuthorizationUrl(Pkce.challengeOf(verifier))
@@ -212,6 +232,12 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     }
 
     fun restore() = perform {
+        if (localOnly) {
+            restoreFailed = true
+            identities.restore()?.let(::openProfile)
+            restoreFailed = false
+            return@perform
+        }
         val token = readEncrypted(file, domain) ?: return@perform
         restoreFailed = true
         val restored = try {
@@ -248,9 +274,10 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         }
 
     fun signOut() = perform {
+        if (localOnly) identities.signOut()
         val previous = sessionLock.withLock {
             val current = session
-            withContext(Dispatchers.IO) { file.delete() }
+            if (!localOnly) withContext(Dispatchers.IO) { file.delete() }
             session = null
             current
         }
@@ -323,6 +350,8 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
                 action()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (problem: AccountProblem) {
+                notice = problem.reason
             } catch (failure: OceansSupabase.Failure) {
                 notice = when {
                     failure.code == "email_not_confirmed" -> "Primero confirma tu correo."
@@ -336,7 +365,8 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
                     else -> "Supabase no pudo completar la solicitud. Inténtalo otra vez."
                 }
             } catch (_: Exception) {
-                notice = "No se pudo completar la conexión. Inténtalo otra vez."
+                notice = if (localOnly) "No se pudo acceder al perfil local. Inténtalo otra vez."
+                    else "No se pudo completar la conexión. Inténtalo otra vez."
             } finally {
                 busy = false
             }
