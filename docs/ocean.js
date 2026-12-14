@@ -225,11 +225,38 @@ gsap.matchMedia().add('(prefers-reduced-motion: no-preference)',()=>{
   }))
   all('.block').forEach(section=>observer.observe(section))
   const hero=$('.hero')
+  const player=$('#reproductor')
+  // The same scene follows the surface and the player. A single, reversible
+  // timeline keeps the layers in sync on slow scroll, fast jumps and backscroll.
+  const camera=gsap.timeline({paused:true,defaults:{ease:'none',duration:1}})
+    .to('.ocean',{scale:1.64,yPercent:-12},0)
+    .to('.water-depth',{opacity:1},0)
+    .to('.water-light',{opacity:.28,xPercent:-8},0)
+    .to('.phone-orbit',{rotationY:-22,rotationX:13,rotationZ:-7,y:32,scale:.91},0)
+  let frame=0
+  function renderDive(){
+    frame=0
+    const distance=Math.max(1,player.offsetTop-Math.min(innerHeight*.24,190))
+    camera.progress(gsap.utils.clamp(0,1,-hero.getBoundingClientRect().top/distance))
+  }
+  function updateDive(){
+    if(!frame)frame=requestAnimationFrame(renderDive)
+  }
+  window.addEventListener('scroll',updateDive,{passive:true})
+  window.addEventListener('resize',updateDive)
+  updateDive()
   function parallax(e){
     if(e.pointerType!=='mouse')return
     gsap.to('.tilt',{rotateY:(e.clientX/innerWidth-.5)*9,rotateX:(.5-e.clientY/innerHeight)*7,duration:.65,overwrite:'auto'})
   }
   hero.addEventListener('pointermove',parallax)
   const lenis=new Lenis({autoRaf:true,anchors:true,lerp:.15,prevent:node=>node.tagName==='DIALOG'})
-  return ()=>{observer.disconnect();hero.removeEventListener('pointermove',parallax);lenis.destroy()}
+  return ()=>{
+    observer.disconnect()
+    hero.removeEventListener('pointermove',parallax)
+    window.removeEventListener('scroll',updateDive)
+    window.removeEventListener('resize',updateDive)
+    cancelAnimationFrame(frame)
+    lenis.destroy()
+  }
 })

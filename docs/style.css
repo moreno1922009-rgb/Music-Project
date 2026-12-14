@@ -11,8 +11,60 @@ i{display:inline-flex;font-style:normal;flex-shrink:0}
 i svg{width:1.28em;height:1.28em;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
 [data-icon="Play"] svg,[data-icon="Pause"] svg,[data-delta] svg,[aria-pressed="true"] [data-icon="Heart"] svg{fill:currentColor}
 .wrap{width:min(86%,1260px);margin-inline:auto}
-.hero{position:relative;isolation:isolate;min-height:max(730px,100svh);display:flex;flex-direction:column;overflow:hidden;background:#020a12}
-.ocean{position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#030c1444,transparent 63%,#030c141c 80%,var(--base)),linear-gradient(90deg,#02081040,transparent 80%),url(assets/sea.webp) center/100% 100% no-repeat}
+.scroll-world {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: var(--base);
+}
+.world-backdrop {
+  position: sticky;
+  top: 0;
+  height: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.world-frame {
+  position: relative;
+  height: 100svh;
+  overflow: clip;
+  background: var(--base);
+}
+.ocean,.water-depth,.water-light {
+  position: absolute;
+  inset: 0;
+}
+.ocean {
+  background: linear-gradient(180deg,#030c1433,transparent 53%,#030c1444 80%,var(--base)),
+    linear-gradient(90deg,#02081060,transparent 80%), url(assets/sea.webp) center/cover no-repeat;
+  transform-origin: 57% 75%;
+}
+.water-depth {
+  background: radial-gradient(ellipse at 58% -15%,#197687 0%,transparent 65%),
+    linear-gradient(#052636,#041522 65%,var(--base));
+  opacity: 0;
+}
+.water-light {
+  background: repeating-conic-gradient(from 153deg at 62% -25%,transparent 0deg 9deg,#9af4ff 10deg 12deg,transparent 14deg 22deg);
+  mask-image: radial-gradient(ellipse at 62% -5%,black,transparent 67%);
+  opacity: 0;
+}
+.hero{position:relative;isolation:isolate;min-height:max(730px,100svh);display:flex;flex-direction:column;overflow:hidden}
+.scroll-world .lab {
+  position: relative;
+}
+.scroll-world::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: min(32svh,240px);
+  z-index: -1;
+  background: linear-gradient(transparent,var(--base));
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .world-backdrop { position: relative; }
+}
 header,.heroBottom,footer,.desktop,.phoneBar,.track,.times,.transport,.tools,.sheet>div:first-child,summary,.file{display:flex;align-items:center;justify-content:space-between}
 header{height:100px;position:relative;z-index:3}
 .brand{font-size:27px;font-weight:710;letter-spacing:-1.2px;gap:10px}
@@ -201,7 +253,7 @@ h1{font-size:clamp(68px,21vw,125px);margin:8px 0 14px}
 .actions{margin-top:26px;justify-content:center}
 .actions .pill{font-size:clamp(12px,3.48vw,16px);height:50px;padding-inline:3.6vw!important;gap:7px}
 .tilt{width:clamp(244px,68vw,306px)}
-.ocean{background:linear-gradient(180deg,#030c14 6%,transparent 61%,var(--base)),url(assets/sea.webp) 64% 36%/auto 90% no-repeat}
+.ocean{background:linear-gradient(180deg,#030c14 4%,transparent 42%,#030c144d 70%,var(--base)),url(assets/sea.webp) 64% center/cover no-repeat}
 .phone{transform:rotate(4deg)}
 .block{padding:70px 0}
 .lab,.faq{grid-template-columns:1fr;gap:28px}

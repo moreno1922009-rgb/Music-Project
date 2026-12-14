@@ -17,8 +17,16 @@
 <script defer src="ocean.js"></script>
 </head>
 <body>
-<section id="inicio" class="hero">
+<main>
+<div class="scroll-world">
+<div class="world-backdrop" aria-hidden="true">
+<div class="world-frame">
 <div class="ocean"></div>
+<div class="water-depth"></div>
+<div class="water-light"></div>
+</div>
+</div>
+<section id="inicio" class="hero">
 <header class="wrap">
 <a class="brand" href="#inicio"><img src="assets/mark.svg" alt="">Oceans</a>
 <nav id="nav"><a href="#inicio">Inicio</a><a href="#reproductor">Reproductor</a><a href="#descargas">Descargas</a><a href="#preguntas">Preguntas</a></nav>
@@ -37,6 +45,7 @@
 </div>
 <div class="deviceBox" id="demo">
 <div class="hint">¡Pruébame!<svg viewBox="0 0 98 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M85 4C75 56 28 19 54 12C75 9 62 54 7 53M20 42L6 53L21 61"/></svg></div>
+<div class="phone-orbit">
 <div class="tilt">
 <div class="phone" role="group" aria-label="Demo interactiva de Oceans">
 <div class="screen">
@@ -59,9 +68,9 @@
 </div></div></div>
 </div>
 </div>
+</div>
 <div class="heroBottom wrap"><a href="#reproductor"><i data-icon="ArrowDown"></i>Explorar</a><button id="ambient" aria-pressed="false"><span class="noise"></span>Sonido del mar</button></div>
 </section>
-<main>
 <section id="reproductor" class="wrap block lab">
 <div>
 <div class="kicker">Reproductor</div>
@@ -75,6 +84,7 @@
 <div id="caption">♪ Instrumental ♪</div>
 </div>
 </section>
+</div>
 <section id="descargas" class="wrap block">
 <div class="kicker">Descargas</div><h2>Instala Oceans.</h2>
 <div id="latest"></div>
