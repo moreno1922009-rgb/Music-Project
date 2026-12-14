@@ -19,10 +19,15 @@ Abre Oceans desde **Multimedia** después de instalar.
 
 **Si usas la beta 0.5.0, conserva la aplicación instalada.** En Ajustes → Almacenamiento → Exportar datos de usuario, guarda el ZIP fuera de la app. Conserva esa copia hasta comprobar tus canciones, favoritos y playlists en la nueva versión. Si Android pide desinstalar, cancela la instalación.
 
-La tabla conserva las descargas anteriores en orden de publicación. Las APK antiguas son compilaciones de prueba.
+**Última versión de prueba · Oceans Prueba 0.8.0** para Android 7 o posterior. Elige ARM64 para equipos como la Redmi Pad Pro o universal si tienes dudas. Instala solo una de las dos.
+
+Se instala aparte de la beta 0.5.0 y funciona en modo invitado, sin inicio de sesión ni sincronización. Tu biblioteca sigue en la beta. La migración desde el APK distribuido aún está pendiente de verificación.
+
+Oceans Prueba 0.8.0 se basa en [Mochy Music de realidkroo](https://github.com/realidkroo/mochy-music) y se distribuye bajo [GPL-3.0](https://github.com/moreno1922009-rgb/Music-Project/blob/bd3b937c3cc7effbec46278489b0a13944f779f9/LICENSE).
 
 | Versión | APK | Cambios y código correspondiente |
 | --- | --- | --- |
+| **v0.8.0 · Oceans Prueba** | [APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.8.0-prueba/Oceans-Prueba-v0.8.0-arm64.apk) · [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.8.0-prueba/Oceans-Prueba-v0.8.0-universal.apk) | Inicio con portadas deslizables, Biblioteca con filtros y orden A–Z, reproductor adaptable y mejoras de búsqueda y animaciones. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/bd3b937c3cc7effbec46278489b0a13944f779f9) |
 | **v0.6.0 beta** | [Descargar APK firmadas (ARM64 y universal)](https://github.com/moreno1922009-rgb/Music-Project/actions/runs/49002071502/artifacts/16630698107) | Mejoras de migración, respaldo y restauración de biblioteca, letras, introducción e interfaz adaptable. Backend Supabase habilitado y firma estable verificada. Compilación beta para pruebas; ZIP temporal de Actions (requiere iniciar sesión). [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/96068691c2764b007903bab74fcff8be2e1d59d7) |
 | **v0.5.0 beta** | Sin descarga verificada | La beta distribuida puede mostrar la versión interna 0.4.0-beta.2. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/5f45cff08408c9b54a458dba22d98988de0f3af6) |
 | **v0.4.0 beta.1** | [APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.4.0-beta.1/Oceans-v0.4.0-beta.1-arm64-debug.apk) · [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.4.0-beta.1/Oceans-v0.4.0-beta.1-universal-debug.apk) | Corrección de renderizado al abrir en tablet. ARM64 para Redmi Pad Pro. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/refs/tags/v0.4.0-beta.1) |
