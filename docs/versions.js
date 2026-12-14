@@ -34,13 +34,13 @@ function isTrial(title) {
 function mergeBuilds(rows, releases) {
   const combined = [...rows]
   for (const release of releases) {
-    const tag = release.tag_name
-    if (release.draft || !/^v?\d+\.\d+\.\d+([.-][\w.-]+)?$/.test(tag)) continue
-    const version = 'v' + tag.replace(/^v/,'')
+    const tag = release?.tag_name
+    if (release?.draft || !/^v?\d+\.\d+\.\d+([.-][\w.-]+)?$/.test(tag || '') || !Array.isArray(release.assets)) continue
+    const version = 'v' + tag.replace(/^v/i,'')
     const files = release.assets.map(a => a.browser_download_url).filter(url => trusted(url) && /\.apk$/i.test(url))
     if (!files.length) continue
     const test = release.prerelease || isTrial([tag,...files.map(url=>url.split('/').pop())].join(' '))
-    const sameVersion = r => r.title.split(' ')[0] === version
+    const sameVersion = r => r.title.split(' ')[0].toLowerCase() === version.toLowerCase()
     if (combined.some(r => files.every(url => r.files.includes(url)) ||
       (sameVersion(r) && r.files.length && isTrial(r.title) === test))) continue
     const build = {title:version + (test ? ' · Prueba' : ''), files, notes:release.name || '', source:website + '/tree/' + tag}
@@ -51,6 +51,7 @@ function mergeBuilds(rows, releases) {
   return combined
 }
 const fallback = android + "\n" + [
+  "| **v0.8.0-B3 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/3401914a278a007aa7032e848b17c2bf65facea7/Oceans-Prueba-0.8.0-B3-universal.apk) | Coral, Surco, Abisal, Frecuencia, Verso y Prisma, más paletas claras y oscuras, y tarjetas de contacto para el equipo. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/2fb6a338b1c6ed7b771a091ddfbcd77397423311) |",
   "| **v0.8.0-B2 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/22473248370ea95a973e0b3a5d6f354dd8261558/Oceans-Prueba-0.8.0-B2-universal.apk) | Pase local, seis paletas claras, edición de playlists, cola, historial y ecualizador por bandas. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/31b62761b6b454c58d45af5b42623ecafd50033b) |",
   "| **v0.8.0 · Oceans Prueba** | [APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.8.0-prueba/Oceans-Prueba-v0.8.0-arm64.apk) · [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.8.0-prueba/Oceans-Prueba-v0.8.0-universal.apk) | Inicio con portadas deslizables, Biblioteca con filtros y orden A–Z, reproductor adaptable y mejoras de búsqueda y animaciones. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/bd3b937c3cc7effbec46278489b0a13944f779f9) |",
   "| **v0.6.0 beta** | [Descargar APK firmadas (ARM64 y universal)](https://github.com/moreno1922009-rgb/Music-Project/actions/runs/49002071502/artifacts/16630698107) | Mejoras de migración, respaldo y restauración de biblioteca, letras, introducción e interfaz adaptable. Backend Supabase habilitado y firma estable verificada. Compilación beta para pruebas; ZIP temporal de Actions (requiere iniciar sesión). [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/96068691c2764b007903bab74fcff8be2e1d59d7) |",
@@ -83,7 +84,9 @@ function renderDownloads() {
   const version = newest.title.split(' ')[0]
   document.querySelector('[data-version]').textContent = version
   document.querySelector('[data-channel]').textContent = trial ? 'Versión de prueba' : 'Última versión'
-  const warning = current.title.startsWith('v0.8.0-B2')
+  const warning = current.title.startsWith('v0.8.0-B3')
+    ? 'Android 7 o posterior · Temas nuevos y modo oscuro. Puedes actualizar desde Oceans Prueba B2.'
+    : current.title.startsWith('v0.8.0-B2')
     ? 'Android 7 o posterior · Perfil local y Google simulado. Actualiza Oceans Prueba 0.8.0. Conserva la beta 0.5.0 y su copia ZIP.'
     : current.title.startsWith('v0.8.0 ') && isTrial(current.title)
     ? 'Modo invitado · Android 7 o posterior. Se instala aparte de la beta 0.5.0. Conserva la beta y el ZIP de tu biblioteca.'
@@ -134,27 +137,44 @@ function renderDownloads() {
   if (current.files.length>1) element('p','Elige ARM64 para móviles recientes o la universal si tienes dudas. Instala solo una.',choices)
   buttons(current,choices)
 }
-async function refreshDownloads() {
-  const fetchFresh = url => fetch(url,{cache:'no-cache'}).then(response => {
+let refreshInFlight
+let lastCheck = 0
+
+function refreshDownloads() {
+  if (refreshInFlight) return refreshInFlight
+  lastCheck = Date.now()
+  const fetchFresh = async (url, format) => {
+    const response = await fetch(url, {cache:'no-cache', signal:AbortSignal.timeout(8000)})
     if (!response.ok) throw Error(response.status)
-    return response
-  })
-  const [readme, releases] = await Promise.allSettled([
-    fetchFresh(raw+'main/README.md').then(r=>r.text()),
-    fetchFresh('https://api.github.com/repos/'+repo+'/releases?per_page=30').then(r=>r.json())
-  ])
-  if(readme.status==='fulfilled'){
-    const rows = parseTable(readme.value)
-    if (rows.some(b => b.files.length)) {
-      const missing = parseTable(fallback).filter(old => !rows.some(b => b.title === old.title))
+    return format === 'json' ? response.json() : response.text()
+  }
+  // Each source can update the page even when the other one is slow or unavailable.
+  const readme = fetchFresh(raw+'main/README.md','text').then(markdown => {
+    const rows = parseTable(markdown)
+    if (rows.some(build => build.files.length)) {
+      const missing = parseTable(fallback).filter(old => !rows.some(build => build.title === old.title))
       table = [...rows, ...missing].sort((a,b) => newer(a.title,b.title) ? -1 : newer(b.title,a.title) ? 1 : 0)
+      renderDownloads()
     }
-    const deb = readme.value.match(/\]\((https:\/\/[^)]+\.deb)\)/)?.[1]
-    if(deb && trusted(deb)){
+    const deb = markdown.match(/\]\((https:\/\/[^)]+\.deb)\)/)?.[1]
+    if (deb && trusted(deb)) {
       document.querySelector('#linux').href = deb
       document.querySelector('#desktopVersion').textContent = deb.match(/\d+\.\d+\.\d+/)?.[0] || ''
     }
-  }
-  if(Array.isArray(releases.value)) published = releases.value
-  renderDownloads()
+  })
+  const releases = fetchFresh('https://api.github.com/repos/'+repo+'/releases?per_page=30','json').then(items => {
+    if (Array.isArray(items)) {
+      published = items
+      renderDownloads()
+    }
+  })
+  refreshInFlight = Promise.allSettled([readme, releases]).finally(() => { refreshInFlight = null })
+  return refreshInFlight
 }
+
+const downloadRefreshMs = 5 * 60 * 1000
+function refreshVisibleDownloads() {
+  if (!document.hidden && Date.now() - lastCheck >= downloadRefreshMs) refreshDownloads()
+}
+document.addEventListener('visibilitychange', refreshVisibleDownloads)
+setInterval(refreshVisibleDownloads, downloadRefreshMs)

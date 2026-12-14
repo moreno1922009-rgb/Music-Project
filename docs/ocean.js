@@ -207,13 +207,6 @@ $('#ambient').onclick=async()=>{
 }
 renderDownloads()
 refreshDownloads()
-let lastChecked=Date.now()
-document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden && Date.now()-lastChecked>300000){
-    lastChecked=Date.now()
-    refreshDownloads()
-  }
-})
 sync()
 playing()
 changeStyle(0)
