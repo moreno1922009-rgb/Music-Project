@@ -482,3 +482,12 @@ summary{font-size:18px}
   .heroBottom a, .heroBottom button { gap: 7px; font-size: 12px; }
   .lab { min-height: auto; }
 }
+
+.build-picker{display:grid;gap:10px;max-width:450px;margin-top:26px;color:var(--mint);font-size:15px;font-weight:600}
+.build-picker select{width:100%;min-width:0;max-width:100%;font:inherit;font-size:16px;color:#f6fbff;background:#102637;border:1px solid #62efe173;border-radius:16px;padding:15px;cursor:pointer;text-overflow:ellipsis}
+.build-picker select:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+dialog .build-picker{margin:16px 0}
+#choices a:not(.pill){color:var(--mint)}
+#choices>span,.file span{color:#d2e2ec}
+.file>div:last-child,.file .pill{max-width:100%;overflow-wrap:anywhere}
+@media(max-width:520px){dialog{padding:23px 20px}.build-picker{grid-template-columns:minmax(0,1fr)}}

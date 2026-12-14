@@ -25,10 +25,11 @@ function newer(a,b) {
   const left = a.match(/\d+/g).slice(0,3).map(Number)
   const right = b.match(/\d+/g).slice(0,3).map(Number)
   for (let i=0; i<3; i++) if (left[i] !== right[i]) return left[i] > right[i]
-  return false
+  const revision = title => Number(title.match(/^v?\d+\.\d+\.\d+[-.]b(\d+)\b/i)?.[1] || 0)
+  return revision(a) > revision(b)
 }
 function isTrial(title) {
-  return /beta|alpha|preview|prueba|fast|debug|(?:^|[. _-])rc\d*/i.test(title)
+  return /beta|[-.]b\d+|alpha|preview|prueba|fast|debug|(?:^|[. _-])rc\d*/i.test(title)
 }
 function mergeBuilds(rows, releases) {
   const combined = [...rows]
@@ -44,12 +45,13 @@ function mergeBuilds(rows, releases) {
       (sameVersion(r) && r.files.length && isTrial(r.title) === test))) continue
     const build = {title:version + (test ? ' · Prueba' : ''), files, notes:release.name || '', source:website + '/tree/' + tag}
     const index = combined.findIndex(r => newer(version,r.title) ||
-      (!test && isTrial(r.title) && !newer(r.title,version)))
+      (!test && isTrial(r.title) && r.title.split('-')[0] === version))
     combined.splice(index === -1 ? combined.length : index,0,build)
   }
   return combined
 }
 const fallback = android + "\n" + [
+  "| **v0.8.0-B2 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/22473248370ea95a973e0b3a5d6f354dd8261558/Oceans-Prueba-0.8.0-B2-universal.apk) | Pase local, seis paletas claras, edición de playlists, cola, historial y ecualizador por bandas. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/31b62761b6b454c58d45af5b42623ecafd50033b) |",
   "| **v0.8.0 · Oceans Prueba** | [APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.8.0-prueba/Oceans-Prueba-v0.8.0-arm64.apk) · [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.8.0-prueba/Oceans-Prueba-v0.8.0-universal.apk) | Inicio con portadas deslizables, Biblioteca con filtros y orden A–Z, reproductor adaptable y mejoras de búsqueda y animaciones. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/bd3b937c3cc7effbec46278489b0a13944f779f9) |",
   "| **v0.6.0 beta** | [Descargar APK firmadas (ARM64 y universal)](https://github.com/moreno1922009-rgb/Music-Project/actions/runs/49002071502/artifacts/16630698107) | Mejoras de migración, respaldo y restauración de biblioteca, letras, introducción e interfaz adaptable. Backend Supabase habilitado y firma estable verificada. Compilación beta para pruebas; ZIP temporal de Actions (requiere iniciar sesión). [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/96068691c2764b007903bab74fcff8be2e1d59d7) |",
   "| **v0.5.0 beta** | Sin descarga verificada | La beta distribuida puede mostrar la versión interna 0.4.0-beta.2. [Código](https://github.com/moreno1922009-rgb/Music-Project/tree/5f45cff08408c9b54a458dba22d98988de0f3af6) |",
@@ -61,15 +63,29 @@ const fallback = android + "\n" + [
   "| **v0.1.1** | [Descargar APK](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.1.1/Oceans-0.1.1-debug.apk) | Búsqueda en Audius con filtros y mejoras a la cola. [Notas de versión](https://github.com/moreno1922009-rgb/Music-Project/releases/tag/v0.1.1) |",
   "| **v0.1.0** | [Descargar APK](https://github.com/moreno1922009-rgb/Music-Project/releases/download/v0.1.0/Oceans-debug.apk) | Primera compilación: modo invitado, Audius y demo sin conexión. [Notas de versión](https://github.com/moreno1922009-rgb/Music-Project/releases/tag/v0.1.0) |"
 ].join("\n")
-let table = parseTable(fallback), published = []
+let table = parseTable(fallback), published = [], selection = null
 function renderDownloads() {
   const builds = mergeBuilds(table,published)
-  const current = builds.find(b => b.files.length)
-  const trial = isTrial(current.title)
-  const version = current.title.split(' ')[0]
+  const newest = builds.find(b => b.files.length)
+  const current = builds.find(b => b.title === selection) || newest
+  const pickers = document.querySelectorAll('.build-picker select')
+  for (const picker of pickers) {
+    picker.replaceChildren(...builds.map(build => new Option(
+      build.title + (build.files.length ? '' : ' · Sin APK directa'), build.title
+    )))
+    picker.value = current.title
+    picker.onchange = () => {
+      selection = picker.value
+      renderDownloads()
+    }
+  }
+  const trial = isTrial(newest.title)
+  const version = newest.title.split(' ')[0]
   document.querySelector('[data-version]').textContent = version
   document.querySelector('[data-channel]').textContent = trial ? 'Versión de prueba' : 'Última versión'
-  const warning = version === 'v0.8.0' && trial
+  const warning = current.title.startsWith('v0.8.0-B2')
+    ? 'Android 7 o posterior · Perfil local y Google simulado. Actualiza Oceans Prueba 0.8.0. Conserva la beta 0.5.0 y su copia ZIP.'
+    : current.title.startsWith('v0.8.0 ') && isTrial(current.title)
     ? 'Modo invitado · Android 7 o posterior. Se instala aparte de la beta 0.5.0. Conserva la beta y el ZIP de tu biblioteca.'
     : 'Guarda una copia de tu biblioteca antes de instalar. Si Android pide desinstalar la versión anterior, cancela.'
   function element(tag, value, parent) {
@@ -95,7 +111,7 @@ function renderDownloads() {
   latest.replaceChildren()
   archive.replaceChildren()
   choices.replaceChildren()
-  for (const build of builds) {
+  for (const build of [current, ...builds.filter(b => b !== current)]) {
     const row = element('article','',build === current ? latest : archive)
     row.className = 'file'
     const info = element('div','',row)
@@ -109,7 +125,11 @@ function renderDownloads() {
     buttons(build,element('div','',row))
   }
   element('p',warning,latest)
-  element('strong',current.title,choices)
+  element('p',current.notes,choices)
+  if (current.source) {
+    const source = element('a','Ver en GitHub ↗',choices)
+    source.href = current.source
+  }
   element('p',warning,choices)
   if (current.files.length>1) element('p','Elige ARM64 para móviles recientes o la universal si tienes dudas. Instala solo una.',choices)
   buttons(current,choices)
@@ -125,7 +145,10 @@ async function refreshDownloads() {
   ])
   if(readme.status==='fulfilled'){
     const rows = parseTable(readme.value)
-    if(rows.some(b => b.files.length)) table = rows
+    if (rows.some(b => b.files.length)) {
+      const missing = parseTable(fallback).filter(old => !rows.some(b => b.title === old.title))
+      table = [...rows, ...missing].sort((a,b) => newer(a.title,b.title) ? -1 : newer(b.title,a.title) ? 1 : 0)
+    }
     const deb = readme.value.match(/\]\((https:\/\/[^)]+\.deb)\)/)?.[1]
     if(deb && trusted(deb)){
       document.querySelector('#linux').href = deb
