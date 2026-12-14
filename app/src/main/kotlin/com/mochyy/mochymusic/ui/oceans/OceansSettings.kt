@@ -103,60 +103,6 @@ private fun OceansSettingsLink(icon: Int, title: String, description: String, op
 }
 
 @Composable
-internal fun OceansPersonalization(nav: NavController) {
-    val (palette, select) = rememberEnumPreference(OceansPaletteKey, OceansPalette.Azul)
-    val (playerStyle, setPlayerStyle) = rememberEnumPreference(OceansPlayerStyleKey, OceansPlayerStyle.Default)
-    val (lyricsStyle, setLyricsStyle) = rememberEnumPreference(OceansLyricStyleKey, OceansLyricStyle.Classic)
-    val phase by animateFloatAsState(palette.ordinal.toFloat(), tween(oceansNavigationMillis()), label = "palette-preview")
-    OceanPage("Personalización", back = { nav.navigateUp() }) {
-        item {
-            OceanWave(Modifier.fillMaxWidth().height(70.dp), amplitude = 0.22f) { phase * 1.4f }
-            OceanSection("Estilo del reproductor")
-            OceansPlayerStyle.entries.forEach { style ->
-                OceanRow(style.label, onClick = { setPlayerStyle(style) }) {
-                    RadioButton(selected = playerStyle == style, onClick = { setPlayerStyle(style) })
-                }
-            }
-        }
-        item {
-            OceanSection("Estilo de letras")
-            androidx.compose.material3.Text(
-                when (lyricsStyle) {
-                    OceansLyricStyle.Classic -> "Presentación tradicional de la letra."
-                    OceansLyricStyle.Karaoke -> "Resalta palabras en cian cuando la fuente incluye tiempos por palabra; si no, resalta la línea."
-                    OceansLyricStyle.Cinema -> "Centra la línea sincronizada y atenúa las demás."
-                    OceansLyricStyle.Wave -> "Desplaza suavemente las líneas próximas cuando las animaciones están activadas."
-                },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-            )
-            OceansLyricStyle.entries.forEach { style ->
-                OceanRow(style.label, onClick = { setLyricsStyle(style) }) {
-                    RadioButton(selected = lyricsStyle == style, onClick = { setLyricsStyle(style) })
-                }
-            }
-        }
-        item {
-            OceanSection("Paleta de Oceans")
-        }
-        items(OceansPalette.entries.size) { index ->
-            val choice = OceansPalette.entries[index]
-            OceanRow(choice.title, onClick = { select(choice) }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(choice.background, choice.panel, choice.accent).forEach { color ->
-                        Box(Modifier.size(17.dp).background(color, CircleShape))
-                    }
-                }
-                RadioButton(selected = choice == palette, onClick = { select(choice) })
-            }
-        }
-        item { OceansSettingsLink(R.drawable.settings, "Fondo, letras y movimiento", "Desenfoque, reproducción y accesibilidad") {
-            nav.navigate(OceansAppearanceRoute)
-        } }
-    }
-}
-
-@Composable
 internal fun OceansAppearance(nav: NavController) {
     val (artworkTheme, setArtworkTheme) = rememberPreference(DynamicThemeKey, true)
     val (background, setBackground) = rememberEnumPreference(FlagshipBackgroundStyleKey, PlayerBackgroundStyle.AMBIENT)
