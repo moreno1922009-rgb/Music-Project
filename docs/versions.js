@@ -27,18 +27,24 @@ function newer(a,b) {
   for (let i=0; i<3; i++) if (left[i] !== right[i]) return left[i] > right[i]
   return false
 }
+function isTrial(title) {
+  return /beta|alpha|preview|prueba|fast|debug|(?:^|[. _-])rc\d*/i.test(title)
+}
 function mergeBuilds(rows, releases) {
   const combined = [...rows]
   for (const release of releases) {
     const tag = release.tag_name
     if (release.draft || !/^v?\d+\.\d+\.\d+([.-][\w.-]+)?$/.test(tag)) continue
     const version = 'v' + tag.replace(/^v/,'')
-    if (combined.some(r => r.title.split(' ')[0] === version && r.files.length)) continue
     const files = release.assets.map(a => a.browser_download_url).filter(url => trusted(url) && /\.apk$/i.test(url))
     if (!files.length) continue
-    const test = release.prerelease || /beta|alpha|preview|prueba|fast|debug|rc\d*/i.test([tag,...files.map(url=>url.split('/').pop())].join(' '))
+    const test = release.prerelease || isTrial([tag,...files.map(url=>url.split('/').pop())].join(' '))
+    const sameVersion = r => r.title.split(' ')[0] === version
+    if (combined.some(r => files.every(url => r.files.includes(url)) ||
+      (sameVersion(r) && r.files.length && isTrial(r.title) === test))) continue
     const build = {title:version + (test ? ' · Prueba' : ''), files, notes:release.name || '', source:website + '/tree/' + tag}
-    const index = combined.findIndex(r => newer(version,r.title))
+    const index = combined.findIndex(r => newer(version,r.title) ||
+      (!test && isTrial(r.title) && !newer(r.title,version)))
     combined.splice(index === -1 ? combined.length : index,0,build)
   }
   return combined
@@ -59,7 +65,7 @@ let table = parseTable(fallback), published = []
 function renderDownloads() {
   const builds = mergeBuilds(table,published)
   const current = builds.find(b => b.files.length)
-  const trial = /prueba|beta|alpha|preview/i.test(current.title)
+  const trial = isTrial(current.title)
   const version = current.title.split(' ')[0]
   document.querySelector('[data-version]').textContent = version
   document.querySelector('[data-channel]').textContent = trial ? 'Versión de prueba' : 'Última versión'
