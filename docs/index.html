@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oceans — Reproductor de música para Android</title>
+<meta name="description" content="Prueba el reproductor de Oceans, cambia de estilo y descarga la APK para Android o el instalador para Linux Mint.">
+<meta name="theme-color" content="#030d15">
+<link rel="icon" href="assets/mark.svg">
+<link rel="preload" href="assets/dm.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/sea.webp" as="image">
+<link rel="stylesheet" href="assets/lenis.css">
+<link rel="stylesheet" href="style.css">
+<script defer src="assets/gsap.min.js"></script>
+<script defer src="assets/lenis.min.js"></script>
+<script defer src="versions.js"></script>
+<script defer src="ocean.js"></script>
+</head>
+<body>
+<section id="inicio" class="hero">
+<div class="ocean"></div>
+<header class="wrap">
+<a class="brand" href="#inicio"><img src="assets/mark.svg" alt="">Oceans</a>
+<nav id="nav"><a href="#inicio">Inicio</a><a href="#reproductor">Reproductor</a><a href="#descargas">Descargas</a><a href="#preguntas">Preguntas</a></nav>
+<a class="git pill" href="https://github.com/moreno1922009-rgb/Music-Project" target="_blank" rel="noopener"><i data-icon="Github"></i>GitHub<i data-icon="ArrowUpRight"></i></a>
+<button id="menu" aria-expanded="false" aria-controls="nav" aria-label="Menú"><i data-icon="Menu"></i></button>
+</header>
+<div class="heroBody wrap">
+<div class="intro">
+<a class="release" href="#descargas"><span></span><b data-version>v0.8.0</b><em></em><span data-channel>Versión de prueba</span><i data-icon="ChevronRight"></i></a>
+<h1>Oceans</h1>
+<p>Tu música, a tu ritmo.<br>Un reproductor libre para Android.</p>
+<div class="actions">
+<button class="pill primary" id="download"><i data-icon="Download"></i>Descargar APK</button>
+<button class="pill secondary" data-toggle><i data-icon="Play"></i><span>Escuchar demo</span></button>
+</div>
+</div>
+<div class="deviceBox" id="demo">
+<div class="hint">¡Pruébame!<svg viewBox="0 0 98 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M85 4C75 56 28 19 54 12C75 9 62 54 7 53M20 42L6 53L21 61"/></svg></div>
+<div class="tilt">
+<div class="phone" role="group" aria-label="Demo interactiva de Oceans">
+<div class="screen">
+<div class="status"><strong>9:41</strong><span></span><i data-icon="Signal"></i><i data-icon="Wifi"></i><i data-icon="BatteryFull"></i></div>
+<div class="phoneBar"><button id="minimize" aria-label="Ir a la biblioteca"><i data-icon="ChevronDown"></i></button><span>Reproduciendo</span><button data-sheet="options" aria-label="Opciones"><i data-icon="Ellipsis"></i></button></div>
+<button id="art" class="art" aria-label="Cambiar estilo del reproductor"><img src="assets/moon.webp" alt="Luna llena sobre el mar"><span class="bars"></span></button>
+<div class="track"><div><strong>Pulso azul</strong><small>Oceans</small></div><button id="heart" aria-label="Favorito" aria-pressed="false"><i data-icon="Heart"></i></button></div>
+<div class="seek"><div class="waveform"></div><input type="range" id="seek" min="0" max="36" value="0" step="0.1" aria-label="Posición en la canción"></div>
+<div class="times"><span id="elapsed">0:00</span><button id="remaining">0:36</button></div>
+<div class="transport">
+<button id="repeat" aria-label="Repetir canción" aria-pressed="false"><i data-icon="Repeat"></i></button>
+<button data-delta="-10" aria-label="Retroceder 10 segundos"><i data-icon="SkipBack"></i></button>
+<button class="play" aria-label="Reproducir" data-toggle><i data-icon="Play"></i></button>
+<button data-delta="10" aria-label="Avanzar 10 segundos"><i data-icon="SkipForward"></i></button>
+<button data-sheet="sound" aria-label="Sonido"><i data-icon="SlidersHorizontal"></i></button>
+</div>
+<div class="tools"><button data-sheet="lyrics"><i data-icon="MicVocal"></i>Letras</button><button data-sheet="styles"><i data-icon="AudioLines"></i>Estilo</button><button data-sheet="queue"><i data-icon="ListMusic"></i>Cola</button></div>
+<div class="sheet" hidden><div><b id="sheetName"></b><button aria-label="Cerrar" id="closePanel"><i data-icon="X"></i></button></div><div id="sheetBody" data-lenis-prevent></div><button class="play" data-toggle aria-label="Reproducir"><i data-icon="Play"></i></button></div>
+<span class="gesture"></span>
+</div></div></div>
+</div>
+</div>
+<div class="heroBottom wrap"><a href="#reproductor"><i data-icon="ArrowDown"></i>Explorar</a><button id="ambient" aria-pressed="false"><span class="noise"></span>Sonido del mar</button></div>
+</section>
+<main>
+<section id="reproductor" class="wrap block lab">
+<div>
+<div class="kicker">Reproductor</div>
+<h2>Una canción,<br>cuatro estilos.</h2>
+<p>Cambia de vista mientras suena «Pulso azul». La canción sigue en el mismo segundo.</p>
+<div class="switches"></div>
+</div>
+<div class="preview">
+<div class="art"><img src="assets/moon.webp" loading="lazy" alt="Pulso azul"><span class="bars"></span></div>
+<button class="play" aria-label="Reproducir" data-toggle><i data-icon="Play"></i></button>
+<div id="caption">♪ Instrumental ♪</div>
+</div>
+</section>
+<section id="descargas" class="wrap block">
+<div class="kicker">Descargas</div><h2>Instala Oceans.</h2>
+<div id="latest"></div>
+<details class="history"><summary>Versiones anteriores<i data-icon="Plus"></i></summary><div id="archive"></div></details>
+<div class="desktop"><i data-icon="Monitor"></i><div><h3>Oceans Desktop</h3><p>Linux Mint XFCE · <span id="desktopVersion">0.1.0</span></p></div><a class="pill" id="linux" href="https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/desktop/v0.1.0/oceans-desktop_0.1.0_all.deb"><i data-icon="Download"></i>Descargar .deb</a></div>
+</section>
+<section class="wrap block faq" id="preguntas">
+<h2>Preguntas<br>frecuentes.</h2>
+<div>
+<details><summary>¿Qué APK elijo?<i data-icon="Plus"></i></summary><p>ARM64 ocupa menos espacio y funciona en la mayoría de móviles y tablets actuales. Si tienes dudas sobre tu dispositivo, elige la universal. Basta con instalar una.</p></details>
+<details><summary>¿Cómo instalo la APK?<i data-icon="Plus"></i></summary><p>Abre el archivo descargado y sigue las indicaciones de Android. Si te pide permiso para instalar desde el navegador, puedes revocarlo en Ajustes al terminar. Si te pide desinstalar tu versión anterior, cancela.</p></details>
+<details><summary>¿Qué pasa con mi biblioteca de la beta?<i data-icon="Plus"></i></summary><p>Conserva la beta 0.5.0 instalada. Ve a Ajustes → Almacenamiento → Exportar datos de usuario y guarda el ZIP fuera de la app. Oceans Prueba 0.8.0 se instala aparte. La migración completa sigue pendiente de verificación.</p></details>
+<details><summary>¿Necesito una cuenta?<i data-icon="Plus"></i></summary><p>Oceans Prueba 0.8.0 funciona en modo invitado. Puedes usar tu biblioteca local. Esta edición tiene el inicio de sesión y la sincronización desactivados.</p></details>
+</div>
+</section>
+</main>
+<footer class="wrap"><a class="brand" href="#inicio"><img src="assets/mark.svg" alt="">Oceans</a><p>Basado en <a href="https://github.com/realidkroo/mochy-music">Mochy Music de realidkroo</a> · GPL-3.0</p><a href="#inicio">Volver arriba <i data-icon="ArrowUp"></i></a></footer>
+<dialog aria-labelledby="modalTitle" data-lenis-prevent><button id="closeModal" aria-label="Cerrar"><i data-icon="X"></i></button><h3 id="modalTitle">Descargar para Android</h3><div id="choices"></div></dialog>
+<audio id="audio" preload="metadata" src="assets/pulso.mp3"></audio>
+<div id="toast" role="status"></div>
+<noscript><a href="https://github.com/moreno1922009-rgb/Music-Project#descargas-de-oceans-para-android">Descargar desde GitHub</a></noscript>
+</body></html>
