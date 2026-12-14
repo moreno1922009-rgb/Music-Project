@@ -25,8 +25,13 @@ function newer(a,b) {
   const left = a.match(/\d+/g).slice(0,3).map(Number)
   const right = b.match(/\d+/g).slice(0,3).map(Number)
   for (let i=0; i<3; i++) if (left[i] !== right[i]) return left[i] > right[i]
-  const revision = title => Number(title.match(/^v?\d+\.\d+\.\d+[-.]b(\d+)\b/i)?.[1] || 0)
-  return revision(a) > revision(b)
+  const revision = title => {
+    const suffix = title.match(/^v?\d+\.\d+\.\d+[-.]b(\d+)(?:\.(\d+))?/i)
+    return [Number(suffix?.[1] || 0), Number(suffix?.[2] || 0)]
+  }
+  const [aBeta, aPatch] = revision(a)
+  const [bBeta, bPatch] = revision(b)
+  return aBeta !== bBeta ? aBeta > bBeta : aPatch > bPatch
 }
 function isTrial(title) {
   return /beta|[-.]b\d+|alpha|preview|prueba|fast|debug|(?:^|[. _-])rc\d*/i.test(title)
@@ -51,6 +56,7 @@ function mergeBuilds(rows, releases) {
   return combined
 }
 const fallback = android + "\n" + [
+  "| **v0.8.0-B3.1 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/a8e2a5365fcfbed32e937e335f7326ee6a2d06f8/Oceans-Prueba-0.8.0-B3.1-universal.apk) | Centro de Personalización adaptable, carrusel 3D, vistas previas de color y letras y clics en estéreo configurables. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/README.md) |",
   "| **v0.8.0-B3 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/3401914a278a007aa7032e848b17c2bf65facea7/Oceans-Prueba-0.8.0-B3-universal.apk) | Coral, Surco, Abisal, Frecuencia, Verso y Prisma, más paletas claras y oscuras, y tarjetas de contacto para el equipo. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/2fb6a338b1c6ed7b771a091ddfbcd77397423311) |",
   "| **v0.8.0-B2 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/22473248370ea95a973e0b3a5d6f354dd8261558/Oceans-Prueba-0.8.0-B2-universal.apk) | Pase local, seis paletas claras, edición de playlists, cola, historial y ecualizador por bandas. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/31b62761b6b454c58d45af5b42623ecafd50033b) |",
   "| **v0.8.0 · Oceans Prueba** | [APK ARM64](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.8.0-prueba/Oceans-Prueba-v0.8.0-arm64.apk) · [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/v0.8.0-prueba/Oceans-Prueba-v0.8.0-universal.apk) | Inicio con portadas deslizables, Biblioteca con filtros y orden A–Z, reproductor adaptable y mejoras de búsqueda y animaciones. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/bd3b937c3cc7effbec46278489b0a13944f779f9) |",
@@ -84,7 +90,9 @@ function renderDownloads() {
   const version = newest.title.split(' ')[0]
   document.querySelector('[data-version]').textContent = version
   document.querySelector('[data-channel]').textContent = trial ? 'Versión de prueba' : 'Última versión'
-  const warning = current.title.startsWith('v0.8.0-B3')
+  const warning = current.title.startsWith('v0.8.0-B3.1 ')
+    ? 'Android 7 o posterior · Centro de personalización adaptable. Puedes actualizar desde Oceans Prueba B3.'
+    : current.title.startsWith('v0.8.0-B3 ')
     ? 'Android 7 o posterior · Temas nuevos y modo oscuro. Puedes actualizar desde Oceans Prueba B2.'
     : current.title.startsWith('v0.8.0-B2')
     ? 'Android 7 o posterior · Perfil local y Google simulado. Actualiza Oceans Prueba 0.8.0. Conserva la beta 0.5.0 y su copia ZIP.'
