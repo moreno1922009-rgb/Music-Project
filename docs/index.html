@@ -37,14 +37,13 @@
 <div class="intro">
 <a class="release" href="#descargas"><span></span><b data-version>v0.8.0</b><em></em><span data-channel>Versión de prueba</span><i data-icon="ChevronRight"></i></a>
 <h1>Oceans</h1>
-<p>Tu música, a tu ritmo.<br>Un reproductor libre para Android.</p>
+<p>Reproductor de música<br>libre para Android.</p>
 <div class="actions">
 <button class="pill primary" id="download"><i data-icon="Download"></i>Descargar APK</button>
 <button class="pill secondary" data-toggle><i data-icon="Play"></i><span>Escuchar demo</span></button>
 </div>
 </div>
 <div class="deviceBox" id="demo">
-<div class="hint">¡Pruébame!<svg viewBox="0 0 98 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M85 4C75 56 28 19 54 12C75 9 62 54 7 53M20 42L6 53L21 61"/></svg></div>
 <div class="phone-orbit">
 <div class="tilt">
 <div class="phone" role="group" aria-label="Demo interactiva de Oceans">
@@ -69,7 +68,7 @@
 </div>
 </div>
 </div>
-<div class="heroBottom wrap"><a href="#reproductor"><i data-icon="ArrowDown"></i>Explorar</a><button id="ambient" aria-pressed="false"><span class="noise"></span>Sonido del mar</button></div>
+<div class="heroBottom wrap"><a href="#reproductor"><i data-icon="ArrowDown"></i>Explorar reproductor</a><button id="ambient" aria-pressed="false"><span class="noise"></span>Sonido del mar</button></div>
 </section>
 <section id="reproductor" class="wrap block lab">
 <div>
@@ -78,18 +77,46 @@
 <p>Cambia de vista mientras suena «Pulso azul». La canción sigue en el mismo segundo.</p>
 <div class="switches"></div>
 </div>
-<div class="preview">
+<div class="preview" id="vista-estilo" tabindex="-1" role="group" aria-label="Vista del reproductor">
 <div class="art"><img src="assets/moon.webp" loading="lazy" alt="Pulso azul"><span class="bars"></span></div>
 <button class="play" aria-label="Reproducir" data-toggle><i data-icon="Play"></i></button>
 <div id="caption">♪ Instrumental ♪</div>
 </div>
 </section>
 </div>
-<section id="descargas" class="wrap block">
-<div class="kicker">Descargas</div><h2>Instala Oceans.</h2>
+<section class="style-gallery" aria-labelledby="gallery-title">
+<div class="wrap gallery-inner">
+<div class="gallery-heading">
+<h2 id="gallery-title">Elige tu estilo.</h2>
+<p>Abre un estilo para probarlo en el reproductor.</p>
+</div>
+<div class="gallery-grid">
+<a class="style-card" href="#vista-estilo" data-select-style="0">
+<span class="style-figure"><img src="assets/style-default.webp" width="627" height="627" alt="" loading="lazy" decoding="async"></span>
+<span class="style-label"><strong>Default</strong><i data-icon="ArrowUpRight"></i></span>
+</a>
+<a class="style-card" href="#vista-estilo" data-select-style="1">
+<span class="style-figure"><img src="assets/style-vintage.webp" width="627" height="627" alt="" loading="lazy" decoding="async"></span>
+<span class="style-label"><strong>Vintage</strong><i data-icon="ArrowUpRight"></i></span>
+</a>
+<a class="style-card" href="#vista-estilo" data-select-style="2">
+<span class="style-figure"><img src="assets/style-escenario.webp" width="627" height="627" alt="" loading="lazy" decoding="async"></span>
+<span class="style-label"><strong>Escenario</strong><i data-icon="ArrowUpRight"></i></span>
+</a>
+<a class="style-card" href="#vista-estilo" data-select-style="3">
+<span class="style-figure"><img src="assets/style-pulso.webp" width="627" height="627" alt="" loading="lazy" decoding="async"></span>
+<span class="style-label"><strong>Pulso</strong><i data-icon="ArrowUpRight"></i></span>
+</a>
+</div>
+</div>
+</section>
+<section id="descargas" class="download-section">
+<div class="wrap block">
+<h2>Descarga Oceans.</h2>
 <div id="latest"></div>
 <details class="history"><summary>Versiones anteriores<i data-icon="Plus"></i></summary><div id="archive"></div></details>
 <div class="desktop"><i data-icon="Monitor"></i><div><h3>Oceans Desktop</h3><p>Linux Mint XFCE · <span id="desktopVersion">0.1.0</span></p></div><a class="pill" id="linux" href="https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/refs/heads/downloads/desktop/v0.1.0/oceans-desktop_0.1.0_all.deb"><i data-icon="Download"></i>Descargar .deb</a></div>
+</div>
 </section>
 <section class="wrap block faq" id="preguntas">
 <h2>Preguntas<br>frecuentes.</h2>

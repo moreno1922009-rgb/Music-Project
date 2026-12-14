@@ -100,6 +100,11 @@ styles.forEach((s,i)=>{
   option.className='pill'
   $('.switches').append(option)
 })
+all('[data-select-style]').forEach(link=>link.addEventListener('click',event=>{
+  if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return
+  changeStyle(Number(link.dataset.selectStyle))
+  $('#vista-estilo').focus({preventScroll:true})
+}))
 $('#art').onclick=()=>{changeStyle((style+1)%4);toast(styles[style])}
 const sheet=$('.sheet')
 const panel=$('#sheetBody')
@@ -216,14 +221,20 @@ gsap.matchMedia().add('(prefers-reduced-motion: no-preference)',()=>{
   const sequence=gsap.timeline({defaults:{ease:'power3.out',duration:.85}})
   sequence.from('.intro > *',{y:26,opacity:0,stagger:.085})
     .from('.tilt',{rotation:5,y:55,opacity:0,clearProps:'transform'},.12)
-    .from('.hint,.heroBottom',{opacity:0},.55)
+    .from('.heroBottom',{opacity:0},.55)
   const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{
     if(entry.isIntersecting){
-      gsap.from(entry.target,{y:32,opacity:.2,duration:.65,ease:'power2.out'})
+      const artwork=entry.target.querySelector('.style-figure')
+      if(artwork){
+        gsap.from(artwork,{y:32,rotation:entry.target.matches(':nth-child(even)')?4:-4,
+          scale:.93,duration:.8,ease:'power3.out',clearProps:'transform'})
+      }else{
+        gsap.from(entry.target,{y:32,opacity:.2,duration:.65,ease:'power2.out'})
+      }
       observer.unobserve(entry.target)
     }
   }))
-  all('.block').forEach(section=>observer.observe(section))
+  all('.block,.style-card').forEach(section=>observer.observe(section))
   const hero=$('.hero')
   const player=$('#reproductor')
   // The same scene follows the surface and the player. A single, reversible
@@ -232,7 +243,7 @@ gsap.matchMedia().add('(prefers-reduced-motion: no-preference)',()=>{
     .to('.ocean',{scale:1.64,yPercent:-12},0)
     .to('.water-depth',{opacity:1},0)
     .to('.water-light',{opacity:.28,xPercent:-8},0)
-    .to('.phone-orbit',{rotationY:-22,rotationX:13,rotationZ:-7,y:32,scale:.91},0)
+    .to('.phone-orbit',{rotationY:-44,rotationX:17,rotationZ:-20,y:48,scale:.88},0)
   let frame=0
   function renderDive(){
     frame=0
