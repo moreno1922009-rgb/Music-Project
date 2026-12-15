@@ -1,6 +1,14 @@
 package com.mochyy.mochymusic.ui.oceans
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,6 +54,7 @@ import com.mochyy.mochymusic.ui.player.models.TrackInfo
 import com.mochyy.mochymusic.ui.player.models.TransportState
 import com.mochyy.mochymusic.ui.screens.Screens
 import com.mochyy.mochymusic.utils.rememberPreference
+import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.makeTimeString
 import kotlin.math.sin
 
@@ -72,49 +81,54 @@ internal fun OceansDock(
 ) {
     if (wide && !showPlayback) return
     val (showPrevious) = rememberPreference(OceansDockPreviousKey, false)
+    val (miniStyle) = rememberEnumPreference(OceansMiniPlayerStyleKey, OceansMiniPlayerStyle.Marea)
     val frame = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-    Box(modifier.fillMaxWidth().clip(frame)) {
+    Box(modifier.fillMaxWidth().oceansAssembly(4).clip(frame)) {
         OceansNavigationGlass(Modifier.matchParentSize(), sampleBackdrop = true)
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         if (showPlayback && player != null) {
             val track by player.uiState.trackInfo.collectAsStateWithLifecycle()
             val transport by player.uiState.transportState.collectAsStateWithLifecycle()
-            if (!wide) OceansWaveProgress(player, track.mediaId)
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val fullControls = wide && maxWidth >= 680.dp
-            Row(
-                Modifier.fillMaxWidth().height(if (wide) 76.dp else 56.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DockTrack(track, onExpand, Modifier.weight(1f), coverMotion)
-                if (fullControls) {
-                    DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
-                        if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", player::toggleLike,
-                        tint = if (track.liked) OceanCyan else OceanInk)
-                    OceanTimestamp(player, total = false)
-                    OceansWaveProgress(player, track.mediaId, Modifier.weight(1.4f))
-                    OceanTimestamp(player, total = true)
-                }
-                if (fullControls) DockButton(R.drawable.shuffle, "Aleatorio", {
-                    player.player.shuffleModeEnabled = !transport.shuffleModeEnabled
-                }, tint = if (transport.shuffleModeEnabled) OceanCyan else OceanInk)
-                if (fullControls || showPrevious) DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious,
-                    enabled = transport.canSkipPrevious)
-                DockPlayPause(transport, player::togglePlayPause)
-                DockButton(R.drawable.skip_next, "Siguiente", player::seekToNext, enabled = transport.canSkipNext)
-                if (wide) DockButton(
-                    if (transport.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
-                    "Cambiar repetición",
-                    {
-                        player.player.repeatMode = when (transport.repeatMode) {
-                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                            else -> Player.REPEAT_MODE_OFF
+            if (miniStyle != OceansMiniPlayerStyle.Marea) {
+                CustomMiniPlayer(player, track, transport, miniStyle, wide, showPrevious, coverMotion, onExpand)
+            } else {
+                if (!wide) OceansWaveProgress(player, track.mediaId)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val fullControls = wide && maxWidth >= 680.dp
+                    Row(
+                        Modifier.fillMaxWidth().height(if (wide) 76.dp else 56.dp).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        DockTrack(track, onExpand, Modifier.weight(1f), coverMotion)
+                        if (fullControls) {
+                            DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
+                                if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", player::toggleLike,
+                                tint = if (track.liked) OceanCyan else OceanInk)
+                            OceanTimestamp(player, total = false)
+                            OceansWaveProgress(player, track.mediaId, Modifier.weight(1.4f))
+                            OceanTimestamp(player, total = true)
                         }
-                    },
-                    tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) OceanInk else OceanCyan,
-                )
-            }
+                        if (fullControls) DockButton(R.drawable.shuffle, "Aleatorio", {
+                            player.player.shuffleModeEnabled = !transport.shuffleModeEnabled
+                        }, tint = if (transport.shuffleModeEnabled) OceanCyan else OceanInk)
+                        if (fullControls || showPrevious) DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious,
+                            enabled = transport.canSkipPrevious)
+                        DockPlayPause(transport, player::togglePlayPause)
+                        DockButton(R.drawable.skip_next, "Siguiente", player::seekToNext, enabled = transport.canSkipNext)
+                        if (wide) DockButton(
+                            if (transport.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
+                            "Cambiar repetición",
+                            {
+                                player.player.repeatMode = when (transport.repeatMode) {
+                                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                    else -> Player.REPEAT_MODE_OFF
+                                }
+                            },
+                            tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) OceanInk else OceanCyan,
+                        )
+                    }
+                }
             }
         }
             if (!wide && screens.isNotEmpty()) {
@@ -142,7 +156,107 @@ internal fun OceansDock(
 }
 
 @Composable
-private fun DockTrack(track: TrackInfo, onExpand: () -> Unit, modifier: Modifier, coverMotion: OceansCoverMotion) {
+private fun CustomMiniPlayer(
+    player: PlayerConnection,
+    track: TrackInfo,
+    transport: TransportState,
+    style: OceansMiniPlayerStyle,
+    wide: Boolean,
+    showPrevious: Boolean,
+    coverMotion: OceansCoverMotion,
+    onExpand: () -> Unit,
+) {
+    val millis = oceansNavigationMillis()
+    val sweep = remember { Animatable(1f) }
+    var previousTrack by remember { mutableStateOf(track.mediaId) }
+    LaunchedEffect(track.mediaId, style, millis) {
+        val changed = previousTrack != track.mediaId
+        previousTrack = track.mediaId
+        if (style == OceansMiniPlayerStyle.Cristal && changed && millis > 0) {
+            sweep.snapTo(0f)
+            sweep.animateTo(1f, tween(520))
+        } else sweep.snapTo(1f)
+    }
+    MiniPlayerFrame(style, Modifier.padding(horizontal = if (style == OceansMiniPlayerStyle.Abisal) 0.dp else 8.dp),
+        cover = track.thumbnailUrl) {
+        Column(Modifier.drawWithContent {
+            drawContent()
+            if (style == OceansMiniPlayerStyle.Cristal && sweep.value < 1f) {
+                val center = size.width * (sweep.value * 1.7f - .35f)
+                drawRect(Brush.linearGradient(
+                    listOf(Color.Transparent, style.highlight.copy(alpha = .20f), Color.Transparent),
+                    Offset(center - size.width * .21f, size.height), Offset(center + size.width * .21f, 0f),
+                ))
+            }
+        }) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val availableWidth = maxWidth
+                val isCompact = style == OceansMiniPlayerStyle.Compacto
+                Row(
+                    Modifier.fillMaxWidth().height(if (wide) 56.dp else 62.dp).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (style == OceansMiniPlayerStyle.Cristal && millis > 0) {
+                        AnimatedContent(
+                            targetState = track, contentKey = { it.mediaId },
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)),
+                            transitionSpec = {
+                                (fadeIn(tween(millis)) + slideInHorizontally(tween(millis)) { it / 6 }) togetherWith
+                                    (fadeOut(tween(millis)) + slideOutHorizontally(tween(millis)) { -it / 6 })
+                            },
+                            label = "cristal-track",
+                        ) { current -> DockTrack(current, onExpand, Modifier.fillMaxWidth(), coverMotion, style) }
+                    } else DockTrack(track, onExpand, Modifier.weight(1f), coverMotion, style)
+                    val fullControls = wide && availableWidth >= 680.dp
+                    if (fullControls) {
+                        DockButton(if (track.liked) R.drawable.favorite else R.drawable.favorite_border,
+                            if (track.liked) "Quitar de favoritos" else "Agregar a favoritos", player::toggleLike,
+                            tint = if (track.liked) style.highlight else style.ink)
+                        DockButton(R.drawable.shuffle, "Aleatorio", {
+                            player.player.shuffleModeEnabled = !transport.shuffleModeEnabled
+                        }, tint = if (transport.shuffleModeEnabled) style.highlight else style.ink)
+                    }
+                    if (style == OceansMiniPlayerStyle.Frecuencia && availableWidth >= 330.dp) {
+                        MiniPlayerSpectrum(transport.isPlaying, style.highlight)
+                    }
+                    if (wide || (!isCompact && (showPrevious || availableWidth >= 356.dp))) {
+                        DockButton(R.drawable.skip_previous, "Anterior", player::seekToPrevious,
+                            transport.canSkipPrevious, tint = style.ink)
+                    }
+                    MiniPlayerPlay(style, transport.isPlaying, player::togglePlayPause, player)
+                    if (!isCompact || wide) {
+                        DockButton(R.drawable.skip_next, "Siguiente", player::seekToNext,
+                            transport.canSkipNext, tint = style.ink)
+                    }
+                    if (wide) {
+                        DockButton(
+                            if (transport.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
+                            "Cambiar repetición",
+                            {
+                                player.player.repeatMode = when (transport.repeatMode) {
+                                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                    else -> Player.REPEAT_MODE_OFF
+                                }
+                            },
+                            tint = if (transport.repeatMode == Player.REPEAT_MODE_OFF) style.ink else style.highlight,
+                        )
+                    }
+                }
+            }
+            OceansWaveProgress(player, track.mediaId, linearAccent = style.highlight, compactLine = true)
+        }
+    }
+}
+
+@Composable
+private fun DockTrack(
+    track: TrackInfo,
+    onExpand: () -> Unit,
+    modifier: Modifier,
+    coverMotion: OceansCoverMotion,
+    miniStyle: OceansMiniPlayerStyle = OceansMiniPlayerStyle.Marea,
+) {
     val expand by rememberUpdatedState(onExpand)
     Row(
         modifier.heightIn(min = 48.dp)
@@ -157,11 +271,14 @@ private fun DockTrack(track: TrackInfo, onExpand: () -> Unit, modifier: Modifier
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OceanCover(track.thumbnailUrl, Modifier.size(48.dp).onGloballyPositioned(coverMotion::measureDock))
+        MiniPlayerArtwork(track.thumbnailUrl, miniStyle,
+            Modifier.size(48.dp).onGloballyPositioned(coverMotion::measureDock))
         Column(Modifier.weight(1f).padding(end = 6.dp)) {
             Text(track.title.ifBlank { "Reproductor" }, style = MaterialTheme.typography.titleSmall,
+                color = if (miniStyle == OceansMiniPlayerStyle.Marea) MaterialTheme.colorScheme.onSurface else miniStyle.ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (track.artist.isNotBlank()) Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (track.artist.isNotBlank() && miniStyle != OceansMiniPlayerStyle.Compacto) Text(track.artist,
+                color = if (miniStyle == OceansMiniPlayerStyle.Marea) MaterialTheme.colorScheme.onSurfaceVariant else miniStyle.ink.copy(alpha = .77f),
                 style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -228,8 +345,15 @@ internal fun OceansNavigationGlass(modifier: Modifier, sampleBackdrop: Boolean) 
 }
 
 @Composable
-internal fun OceansWaveProgress(player: PlayerConnection, mediaId: String, modifier: Modifier = Modifier, expanded: Boolean = false) {
-    val accent = OceanCyan
+internal fun OceansWaveProgress(
+    player: PlayerConnection,
+    mediaId: String,
+    modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    linearAccent: Color? = null,
+    compactLine: Boolean = false,
+) {
+    val accent = linearAccent ?: OceanCyan
     val progress by player.progressState.collectAsStateWithLifecycle()
     var pending by remember(mediaId) { mutableStateOf<Float?>(null) }
     val duration by remember(player) { derivedStateOf { progress.duration } }
@@ -239,13 +363,13 @@ internal fun OceansWaveProgress(player: PlayerConnection, mediaId: String, modif
             (pending ?: if (state.duration > 0) state.position.toFloat() / state.duration else 0f).coerceIn(0f, 1f)
         }
     }
-    val unplayed = MaterialTheme.colorScheme.outline
-    Box(modifier.fillMaxWidth().height(if (expanded) 48.dp else 28.dp)
+    val unplayed = linearAccent?.copy(alpha = .32f) ?: MaterialTheme.colorScheme.outline
+    Box(modifier.fillMaxWidth().height(if (expanded) 48.dp else if (compactLine) 20.dp else 28.dp)
         .padding(horizontal = if (expanded) 0.dp else 12.dp), contentAlignment = Alignment.Center) {
         Spacer(Modifier.fillMaxSize().drawWithCache {
             val margin = 10.dp.toPx()
             val width = (size.width - 2 * margin).coerceAtLeast(0f)
-            val height = (if (expanded) 3.5.dp else 1.6.dp).toPx()
+            val height = (if (linearAccent != null) 0.dp else if (expanded) 3.5.dp else 1.6.dp).toPx()
             fun y(x: Float): Float = size.height / 2 + sin(x * 14f) * height
             val wave = Path()
             for (i in 0..80) {

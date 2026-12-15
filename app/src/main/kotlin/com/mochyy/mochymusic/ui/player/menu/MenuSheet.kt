@@ -222,6 +222,7 @@ fun MenuSheetSurface(
 
     dismissEnabled: Boolean = true,
     revealProvider: ((Float) -> Unit)? = null,
+    containerColor: Color? = null,
     content: @Composable ColumnScope.(dragHandle: Modifier) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -389,8 +390,8 @@ fun MenuSheetSurface(
         }
 
         val activeSheet = ActiveSkin.sheet
-        val sheetBaseColor = resolvedSheetSurface()
-        val sheetRecedeColor = resolvedSheetRowSurface()
+        val sheetBaseColor = containerColor ?: resolvedSheetSurface()
+        val sheetRecedeColor = containerColor ?: resolvedSheetRowSurface()
         val sheetDim = activeSheet?.sheet?.dim ?: 0.6f
         val sheetStroke = activeSheet?.sheet?.stroke
         val sheetStrokeColor = activeSheet?.sheet?.strokeColor?.onChrome(

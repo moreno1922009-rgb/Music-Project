@@ -29,6 +29,7 @@ object ApkVerifier {
     const val MaxApkBytes = 250L * 1024 * 1024
     private const val MaxRedirects = 5
     private const val UpdatesFolderName = "updates"
+    internal class UpdateHttpException(val status: Int) : IOException("Update server returned HTTP $status")
 
     private val GithubReleaseHosts = setOf(
         "github.com",
@@ -98,6 +99,7 @@ object ApkVerifier {
         allowNightlyLink: Boolean = false,
         connectTimeoutMs: Int = 15_000,
         readTimeoutMs: Int = 30_000,
+        resumeAt: Long = 0,
     ): HttpURLConnection {
         var current = startUrl.trim()
         for (hop in 0..MaxRedirects) {
@@ -110,6 +112,8 @@ object ApkVerifier {
                 readTimeout = readTimeoutMs
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "mochy-android")
+                setRequestProperty("Accept-Encoding", "identity")
+                if (resumeAt > 0) setRequestProperty("Range", "bytes=$resumeAt-")
             }
             val code = conn.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {
@@ -119,9 +123,11 @@ object ApkVerifier {
                 current = URL(URL(current), location).toString()
                 continue
             }
-            if (code != HttpURLConnection.HTTP_OK) {
+            if (code != HttpURLConnection.HTTP_OK &&
+                !(resumeAt > 0 && code == HttpURLConnection.HTTP_PARTIAL)
+            ) {
                 conn.disconnect()
-                throw IOException("Update server returned HTTP $code")
+                throw UpdateHttpException(code)
             }
             return conn
         }

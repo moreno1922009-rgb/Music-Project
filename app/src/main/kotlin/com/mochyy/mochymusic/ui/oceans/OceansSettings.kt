@@ -17,6 +17,12 @@ import com.mochyy.mochymusic.R
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import kotlinx.coroutines.launch
+import com.mochyy.mochymusic.core.updater.GithubRelease
+import com.mochyy.mochymusic.core.updater.UpdateChannel
+import com.mochyy.mochymusic.core.updater.getLatestRelease
+import com.mochyy.mochymusic.core.updater.isNewerThanInstalled
+import com.mochyy.mochymusic.ui.screens.update.UpdatePromptSheet
 import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.constants.AnimationSpeedKey
 import com.mochyy.mochymusic.constants.DisableBlurKey
@@ -75,6 +81,9 @@ internal fun OceansSettings(nav: NavController) {
                 OceansSettingsLink(R.drawable.sync, "Importar y sincronizar", "Trae y actualiza tus listas") { nav.navigate(ImportSyncRoute) }
                 OceansSettingsLink(R.drawable.storage, "Almacenamiento", "Caché, descargas y archivos") {
                     nav.navigate(com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute)
+                }
+                OceansSettingsLink(R.drawable.refresh, "Actualizaciones", "Betas públicas y versiones estables") {
+                    nav.navigate(OceansUpdatesRoute)
                 }
                 OceansSettingsLink(R.drawable.info, "Acerca de", "Versión, código, licencia y créditos") { nav.navigate(OceansAboutRoute) }
             }
@@ -242,5 +251,42 @@ private fun DeveloperCard(name: String, onWhatsApp: () -> Unit, onInstagram: () 
                 TextButton(onClick = onInstagram) { Text("Instagram") }
             }
         }
+    }
+}
+
+
+internal const val OceansUpdatesRoute = "oceans_updates"
+
+@Composable
+internal fun OceansUpdates(nav: NavController) {
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var available by remember { mutableStateOf<GithubRelease?>(null) }
+    OceanPage("Actualizaciones", back = { nav.navigateUp() }) {
+        item {
+            OceanRow("Versión instalada", BuildConfig.VERSION_NAME)
+            Text("Oceans consulta betas públicas y versiones estables.")
+            Button(enabled = !checking, onClick = {
+                checking = true
+                scope.launch {
+                    try {
+                        getLatestRelease(UpdateChannel.Release, force = true).fold(
+                            onSuccess = { release ->
+                                available = release?.takeIf { isNewerThanInstalled(it.version) }
+                                result = if (available == null) "Oceans está al día." else "Actualización disponible"
+                            },
+                            onFailure = { result = "No se pudo buscar actualizaciones. Vuelve a intentarlo." },
+                        )
+                    } finally {
+                        checking = false
+                    }
+                }
+            }) { Text(if (checking) "Buscando…" else "Buscar actualizaciones") }
+            result?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+    available?.let { release ->
+        UpdatePromptSheet(release, userName = "", onSnooze = { available = null }, onDismiss = { available = null })
     }
 }

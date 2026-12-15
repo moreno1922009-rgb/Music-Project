@@ -23,14 +23,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
@@ -48,18 +49,15 @@ import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.core.updater.GithubRelease
 import com.mochyy.mochymusic.core.updater.canInstallPackages
-import com.mochyy.mochymusic.core.updater.downloadApk
+import com.mochyy.mochymusic.core.updater.OceansUpdateDownload
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mochyy.mochymusic.core.updater.formatBytes
 import com.mochyy.mochymusic.core.updater.installApk
-import com.mochyy.mochymusic.ui.player.menu.MenuRowSurface
 import com.mochyy.mochymusic.ui.player.menu.MenuSheetSurface
 import com.mochyy.mochymusic.ui.oceans.OceansWaterRings
 import com.mochyy.mochymusic.ui.oceans.oceansNavigationMillis
-import kotlinx.coroutines.launch
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.sheetHandleRoom
-
-private val CardSurface = MenuRowSurface
 
 @Composable
 fun UpdatePromptSheet(
@@ -71,11 +69,22 @@ fun UpdatePromptSheet(
     onReveal: ((Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
 
-    var downloading by remember { mutableStateOf(false) }
+    val transfer by OceansUpdateDownload.transfer.collectAsStateWithLifecycle()
+    val current = transfer.takeIf { it.tag == release.tag }
+    val downloading = current?.downloading == true
+    var cached by remember(release.tag) { mutableStateOf<java.io.File?>(null) }
+    val verified = current?.file ?: cached
     var error by remember { mutableStateOf<String?>(null) }
-    val progress = remember { mutableFloatStateOf(0f) }
+    val progress = if (verified != null) 1f else current?.progress ?: 0f
+    LaunchedEffect(release.tag) {
+        val existing = withContext(Dispatchers.IO) {
+            if (com.mochyy.mochymusic.core.updater.isDownloaded(context, release))
+                com.mochyy.mochymusic.core.updater.apkFileFor(context, release) else null
+        }
+        cached = existing
+    }
 
     val installPermissionMessage = stringResource(R.string.supplemental_install_permission)
     val downloadFailedMessage = stringResource(R.string.download_failed)
@@ -98,8 +107,9 @@ fun UpdatePromptSheet(
         wrapHeight = true,
         fullDetent = 0.92f,
 
-        dismissEnabled = !downloading,
+        dismissEnabled = true,
         revealProvider = onReveal,
+        containerColor = colors.surfaceContainerLow,
     ) { _ ->
         Column(
             modifier = Modifier
@@ -117,7 +127,7 @@ fun UpdatePromptSheet(
                 modifier = Modifier
                     .size(96.dp)
                     .clip(CircleShape)
-                    .background(CardSurface)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 if (showWave) OceansWaterRings({ wave.value }, Offset(.5f, .5f), Modifier.matchParentSize())
                 Icon(
@@ -131,8 +141,12 @@ fun UpdatePromptSheet(
             Spacer(modifier = Modifier.height(18.dp))
 
             Text(
-                text = if (userName.isBlank()) stringResource(R.string.update_available_title) else stringResource(R.string.supplemental_update_personal, userName),
-                color = Color.White,
+                text = when {
+                    downloading -> "Descargando actualización"
+                    verified != null -> "Lista para instalar"
+                    else -> "Nueva versión de Oceans"
+                },
+                color = colors.onSurface,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
@@ -145,24 +159,29 @@ fun UpdatePromptSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(CardSurface)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(16.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.supplemental_update_changes, release.version),
-                    color = Color.White,
+                    text = "${release.version} · ${if (release.isNightly) "Beta" else "Estable"}",
+                    color = colors.onSurface,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                ChangelogMarkdown(markdown = release.body)
+                ChangelogMarkdown(
+                    markdown = release.body,
+                    color = colors.onSurfaceVariant,
+                    strongColor = colors.onSurface,
+                    emptyText = "Esta versión no incluye un resumen de cambios.",
+                )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
 
             Text(
                 text = stringResource(R.string.supplemental_update_install_target),
-                color = Color(0xFF8A8A8A),
+                color = colors.onSurfaceVariant,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -173,7 +192,7 @@ fun UpdatePromptSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(CardSurface)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(14.dp)
             ) {
 
@@ -186,7 +205,7 @@ fun UpdatePromptSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = release.apkName ?: "Oceans.apk",
-                        color = Color.White,
+                        color = colors.onSurface,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -194,7 +213,7 @@ fun UpdatePromptSheet(
                     )
                     Text(
                         text = "${BuildConfig.APPLICATION_ID} · ${formatBytes(release.apkSizeBytes)}",
-                        color = Color(0xFF9A9A9A),
+                        color = colors.onSurfaceVariant,
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -202,15 +221,21 @@ fun UpdatePromptSheet(
                 }
             }
 
-            error?.let {
+            if (downloading) {
+                val received = (release.apkSizeBytes * progress).toLong()
+                Text("${formatBytes(received.coerceAtLeast(1))} de ${formatBytes(release.apkSizeBytes)}", color = colors.onSurface)
+            } else if (verified != null) {
+                Text("APK verificada", color = colors.onSurface)
+            }
+            (error ?: downloadFailedMessage.takeIf { current?.failed == true })?.let {
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(text = it, color = Color(0xFFE0736B), fontSize = 12.sp)
+                Text(text = it, color = colors.error, fontSize = 12.sp)
             }
 
             Spacer(modifier = Modifier.height(22.dp))
 
             val animatedProgress by animateFloatAsState(
-                targetValue = progress.floatValue,
+                targetValue = progress,
                 animationSpec = tween(durationMillis = 120),
                 label = "promptDownloadProgress",
             )
@@ -220,47 +245,32 @@ fun UpdatePromptSheet(
                 label = when {
                     downloading -> stringResource(R.string.supplemental_update_downloading, (animatedProgress * 100).toInt())
                     release.apkUrl == null -> stringResource(R.string.supplemental_update_no_apk)
-                    else -> stringResource(R.string.supplemental_install_here)
+                    verified != null -> "Abrir instalador"
+                    error != null || current?.failed == true -> "Reintentar"
+                    else -> "Descargar actualización"
                 },
                 dimmed = release.apkUrl == null,
                 onClick = {
                     error = null
-                    val existing = com.mochyy.mochymusic.core.updater.apkFileFor(context, release)
-                    if (com.mochyy.mochymusic.core.updater.isDownloaded(context, release)) {
-
-                        startInstall(existing)
-                    } else {
-                        downloading = true
-                        progress.floatValue = 0f
-                        scope.launch {
-                            val result = downloadApk(context, release) { progress.floatValue = it }
-                            downloading = false
-                            result.fold(
-                                onSuccess = { startInstall(it) },
-                                onFailure = { error = downloadFailedMessage },
-                            )
-                        }
-                    }
+                    val file = verified
+                    if (file != null) startInstall(file)
+                    else OceansUpdateDownload.start(context, release)
                 },
             )
 
             Spacer(modifier = Modifier.height(10.dp))
 
             PromptButton(
-                enabled = !downloading,
-                label = stringResource(R.string.supplemental_update_open_web),
-                dimmed = downloading,
-                onClick = { context.openReleaseUrl(release.htmlUrl) },
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            PromptButton(
-                enabled = !downloading,
-                label = stringResource(R.string.supplemental_update_snooze),
-                dimmed = downloading,
+                enabled = true,
+                primary = false,
+                label = if (downloading) "Seguir escuchando" else "Más tarde",
+                dimmed = false,
                 onClick = onSnooze,
             )
+            if (downloading) {
+                androidx.compose.material3.TextButton(onClick = OceansUpdateDownload::cancel,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Cancelar descarga") }
+            }
         }
     }
 }
@@ -272,7 +282,9 @@ private fun PromptButton(
     enabled: Boolean = true,
     dimmed: Boolean = false,
     progress: Float = 0f,
+    primary: Boolean = true,
 ) {
+    val colors = MaterialTheme.colorScheme
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -280,7 +292,7 @@ private fun PromptButton(
             .height(56.dp)
 
             .clip(RoundedCornerShape(50))
-            .background(CardSurface)
+            .background(if (primary) colors.primary else colors.surfaceContainerHigh)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
@@ -295,24 +307,14 @@ private fun PromptButton(
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
                     .fillMaxWidth(fraction = progress)
-                    .background(Color(0xFF444444))
+                    .background(colors.onPrimary.copy(alpha = .25f))
             )
         }
         Text(
             text = label,
-            color = Color.White.copy(alpha = if (dimmed) 0.5f else 1f),
+            color = (if (primary) colors.onPrimary else colors.onSurface).copy(alpha = if (dimmed) .5f else 1f),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-private fun android.content.Context.openReleaseUrl(url: String) {
-    if (!com.mochyy.mochymusic.core.updater.ApkVerifier.isSafeExternalWebUrl(url)) return
-    runCatching {
-        startActivity(
-            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }
 }

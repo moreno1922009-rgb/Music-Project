@@ -912,7 +912,11 @@ class MainActivity : ComponentActivity() {
                 val setupCompleted by rememberPreference(com.mochyy.mochymusic.constants.SetupCompletedKey, true)
 
 
+                val oceansAssembly = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+                var paletteRipple by remember { mutableStateOf<com.mochyy.mochymusic.ui.oceans.OceansPaletteRipple?>(null) }
                 CompositionLocalProvider(
+                    com.mochyy.mochymusic.ui.oceans.LocalOceansPaletteRipple provides { paletteRipple = it },
+                    com.mochyy.mochymusic.ui.oceans.LocalOceansAssembly provides oceansAssembly,
                     com.mochyy.mochymusic.ui.oceans.LocalOceansPalette provides oceansPalette,
                     com.mochyy.mochymusic.ui.oceans.LocalOceansHandoff provides oceansHandoff,
                     LocalDatabase provides database,
@@ -1278,10 +1282,14 @@ class MainActivity : ComponentActivity() {
                     }
 
                     com.mochyy.mochymusic.ui.oceans.OceansConnectionWave()
+                    com.mochyy.mochymusic.ui.oceans.OceansPaletteRippleOverlay(paletteRipple) { paletteRipple = null }
+
+                    if (setupCompleted) HomeUpdatePrompt(currentRoute, oceansAssembly, playerBottomSheetState.isExpandedOrExpanding)
 
                     OceansLaunchOverlay(
                         enabled = introRequested && !isTelevision(),
                         essentialsReady = playerConnection != null && themeSettled,
+                        assembly = oceansAssembly,
                     )
 
                 }
@@ -1598,7 +1606,11 @@ val LocalHideAppChrome = staticCompositionLocalOf { mutableStateOf(false) }
 private const val UpdateSnoozeWindowMillis = 24L * 60L * 60L * 1000L
 
 @Composable
-private fun HomeUpdatePrompt(currentRoute: String?) {
+private fun HomeUpdatePrompt(
+    currentRoute: String?,
+    assembly: androidx.compose.runtime.FloatState,
+    playerOpen: Boolean,
+) {
     if (currentRoute != Screens.Home.route) return
     val (noticeHidden) = rememberPreference(com.mochyy.mochymusic.constants.HideUpdateNoticeKey, defaultValue = false)
     if (noticeHidden) return
@@ -1615,7 +1627,9 @@ private fun HomeUpdatePrompt(currentRoute: String?) {
     val release = (updateState as? com.mochyy.mochymusic.core.updater.UpdateState.Available)?.release
     val snoozeExpired = System.currentTimeMillis() - snoozedAt > UpdateSnoozeWindowMillis
 
-    if (release != null && snoozeExpired && !dismissed) {
+    var launchFinished by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { LaunchGate.awaitIntro(); launchFinished = true }
+    if (release != null && snoozeExpired && !dismissed && !playerOpen && launchFinished && assembly.floatValue == 1f) {
         com.mochyy.mochymusic.ui.screens.update.UpdatePromptSheet(
             release = release,
             userName = userName,

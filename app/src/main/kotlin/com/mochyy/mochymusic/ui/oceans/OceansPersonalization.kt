@@ -29,6 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -51,15 +55,40 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 private enum class CustomizationTab(val label: String) {
-    Player("Reproductor"), Colors("Colores"), Lyrics("Letras"), Motion("Movimiento"),
+    Player("Reproductor"), MiniPlayer("Minirreproductor"), Colors("Colores"), Lyrics("Letras"), Motion("Movimiento"),
 }
 
 private val carouselSoundKey = booleanPreferencesKey("oceans_personalization_carousel_sound")
+
+internal data class OceansPaletteRipple(val origin: Offset, val color: Color)
+internal val LocalOceansPaletteRipple = staticCompositionLocalOf<(OceansPaletteRipple) -> Unit> { {} }
+
+@Composable
+internal fun OceansPaletteRippleOverlay(ripple: OceansPaletteRipple?, onFinish: () -> Unit) {
+    ripple ?: return
+    val progress = remember(ripple) { Animatable(0f) }
+    val finish by rememberUpdatedState(onFinish)
+    LaunchedEffect(ripple) {
+        progress.animateTo(1f, tween(580))
+        finish()
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val maxRadius = kotlin.math.hypot(size.width, size.height)
+        val radius = maxRadius * progress.value
+        val alpha = (1f - progress.value) * .32f
+        drawCircle(ripple.color.copy(alpha = alpha * .20f), radius, ripple.origin)
+        if (radius > 2.dp.toPx()) drawCircle(
+            ripple.color.copy(alpha = alpha), radius, ripple.origin, style = Stroke(3.dp.toPx()),
+        )
+    }
+}
 
 @Composable
 internal fun OceansPersonalization(nav: NavController) {
     val (palette, applyPalette) = rememberEnumPreference(OceansPaletteKey, OceansPalette.Azul)
     val (style, applyStyle) = rememberEnumPreference(OceansPlayerStyleKey, OceansPlayerStyle.Default)
+    val (miniStyle, applyMiniStyle) = rememberEnumPreference(OceansMiniPlayerStyleKey, OceansMiniPlayerStyle.Marea)
+    var previewMiniStyle by rememberSaveable(miniStyle) { mutableStateOf(miniStyle) }
     val (lyrics, applyLyrics) = rememberEnumPreference(OceansLyricStyleKey, OceansLyricStyle.Classic)
     val (soundEnabled, setSoundEnabled) = rememberPreference(carouselSoundKey, true)
     val (motionEnabled, setMotionEnabled) = rememberPreference(EnableElementBlurAnimatorKey, true)
@@ -68,6 +97,8 @@ internal fun OceansPersonalization(nav: NavController) {
     var selectedPalette by rememberSaveable(palette) { mutableStateOf(palette) }
     var selectedLyrics by rememberSaveable(lyrics) { mutableStateOf(lyrics) }
     val millis = oceansNavigationMillis()
+    val ripple = LocalOceansPaletteRipple.current
+    val palettePositions = remember { mutableMapOf<OceansPalette, Offset>() }
 
     OceanPage("Personalización", back = { nav.navigateUp() }) {
         item(key = "customization-categories") {
@@ -102,12 +133,47 @@ internal fun OceansPersonalization(nav: NavController) {
                             soundEnabled = soundEnabled,
                             millis = millis,
                         )
+                        CustomizationTab.MiniPlayer -> PreviewAndOptions(
+                            preview = {
+                                SettingsPanel {
+                                    Text(previewMiniStyle.label, style = MaterialTheme.typography.titleLarge)
+                                    Text(previewMiniStyle.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    MiniPlayerStylePreview(previewMiniStyle)
+                                    ApplyCustomization("Aplicar minirreproductor", previewMiniStyle != miniStyle) {
+                                        applyMiniStyle(previewMiniStyle)
+                                    }
+                                }
+                            },
+                            options = {
+                                SettingsPanel {
+                                    Column(Modifier.selectableGroup()) {
+                                        for (candidate in OceansMiniPlayerStyle.entries) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                                    .selectable(previewMiniStyle == candidate, role = Role.RadioButton) {
+                                                        previewMiniStyle = candidate
+                                                    }.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(candidate.label, Modifier.weight(1f))
+                                                RadioButton(selected = previewMiniStyle == candidate, onClick = null)
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                        )
                         CustomizationTab.Colors -> PreviewAndOptions(
                             preview = { PalettePreview(selectedPalette, millis) },
                             options = {
                                 SettingsPanel {
-                                    PaletteGrid(selectedPalette) { selectedPalette = it }
+                                    PaletteGrid(selectedPalette, locate = { item, position ->
+                                        palettePositions[item] = position
+                                    }) { selectedPalette = it }
                                     ApplyCustomization("Aplicar paleta", selectedPalette != palette) {
+                                        if (millis > 0) palettePositions[selectedPalette]?.let {
+                                            ripple(OceansPaletteRipple(it, selectedPalette.accent))
+                                        }
                                         applyPalette(selectedPalette)
                                     }
                                 }
@@ -358,7 +424,11 @@ private fun PalettePreview(palette: OceansPalette, millis: Int) {
 }
 
 @Composable
-private fun PaletteGrid(selectedPalette: OceansPalette, choose: (OceansPalette) -> Unit) {
+private fun PaletteGrid(
+    selectedPalette: OceansPalette,
+    locate: (OceansPalette, Offset) -> Unit,
+    choose: (OceansPalette) -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= 360.dp) 3 else 2
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -368,7 +438,8 @@ private fun PaletteGrid(selectedPalette: OceansPalette, choose: (OceansPalette) 
                         val shape = RoundedCornerShape(14.dp)
                         val selected = palette == selectedPalette
                         Column(
-                            Modifier.weight(1f).heightIn(min = 86.dp).clip(shape)
+                            Modifier.weight(1f).heightIn(min = 86.dp)
+                                .onGloballyPositioned { locate(palette, it.boundsInRoot().center) }.clip(shape)
                                 .background(palette.background).border(
                                     if (selected) 2.dp else 1.dp,
                                     if (selected) palette.accent else palette.colors.outlineVariant,

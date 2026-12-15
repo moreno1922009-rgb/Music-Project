@@ -29,8 +29,8 @@ extensions.configure<ApplicationExtension> {
         applicationId = "app.oceans.music.next"
         minSdk = 24
         targetSdk = 37
-        versionCode = 84
-        versionName = "0.8.0-B3.1"
+        versionCode = 85
+        versionName = "0.8.0-B5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

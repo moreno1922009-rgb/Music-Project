@@ -1,6 +1,9 @@
 package com.mochyy.mochymusic.ui.oceans
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,7 +27,7 @@ import kotlinx.coroutines.launch
 internal const val OceansPlaylistRoute = "oceans_playlist/{playlistId}"
 
 @Composable
-internal fun OceansPlaylist(nav: NavController, id: String) {
+internal fun OceansPlaylist(nav: NavController, id: String, modifier: Modifier = Modifier, embedded: Boolean = false) {
     val db = LocalDatabase.current
     val player = LocalPlayerConnection.current
     val menu = LocalMenuState.current
@@ -59,7 +62,7 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
                         update(current.copy(lastUpdateTime = LocalDateTime.now()))
                     }
                 }
-                if (trackId == null) nav.navigateUp()
+                if (trackId == null && !embedded) nav.navigateUp()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -86,7 +89,8 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
         db.query { insert(PlaylistEvent(playlistId = current.id, timestamp = LocalDateTime.now())) }
     }
 
-    OceanPage(list?.title ?: "Lista", back = { nav.navigateUp() }) {
+    val back: (() -> Unit)? = if (embedded) null else { { nav.navigateUp() } }
+    OceanPage(list?.title ?: "Lista", back = back, modifier = modifier) {
         when {
             loaded == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             list == null -> item { OceanRow("Lista no disponible", "Regresa a Biblioteca para elegir otra lista.") }
@@ -94,7 +98,13 @@ internal fun OceansPlaylist(nav: NavController, id: String) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         contentAlignment = androidx.compose.ui.Alignment.Center) {
-                        Box(Modifier.widthIn(max = 260.dp)) { OceanPlaylistCover(list.title, list.thumbnailUrl) }
+                        val millis = oceansNavigationMillis()
+                        val cover = remember { Animatable(if (millis > 0) .9f else 1f) }
+                        LaunchedEffect(millis) { cover.animateTo(1f, tween(millis)) }
+                        Box(Modifier.widthIn(max = if (embedded) 280.dp else 360.dp).graphicsLayer {
+                            scaleX = cover.value
+                            scaleY = cover.value
+                        }) { OceanPlaylistCover(list.title, list.thumbnailUrl) }
                     }
                     Text("${tracks.size} canciones", style = MaterialTheme.typography.labelLarge)
                     list.playlist.description?.takeIf { it.isNotBlank() }?.let {

@@ -43,12 +43,13 @@ internal fun OceanPage(
     back: (() -> Unit)? = null,
     heading: (@Composable () -> Unit)? = null,
     state: LazyListState = rememberLazyListState(),
+    modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+        modifier = modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
             listOf(OceanPanel, OceanNavy, OceanNavy), endY = with(androidx.compose.ui.platform.LocalDensity.current) { 340.dp.toPx() },
         )).imePadding(),
         contentPadding = PaddingValues(

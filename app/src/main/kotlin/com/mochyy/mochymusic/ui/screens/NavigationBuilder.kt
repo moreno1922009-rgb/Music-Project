@@ -393,6 +393,7 @@ fun NavGraphBuilder.navigationBuilder(
 
     composable(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) { OceansSettings(navController) }
     composable(OceansAppearanceRoute) { OceansAppearance(navController) }
+    composable(OceansUpdatesRoute) { OceansUpdates(navController) }
     composable(OceansPersonalizationRoute) { OceansPersonalization(navController) }
     composable(OceansAboutRoute) { OceansAbout(navController) }
     composable(OceansWeeklyStatsRoute) { OceansWeeklyStats(navController) }

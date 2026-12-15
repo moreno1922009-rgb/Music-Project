@@ -170,13 +170,17 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
     } else remember(recent, hideExplicit) { recent.filterNot { hideExplicit && it.song.explicit } }
     val picks = if (offline) emptyList() else recommendations.take(5)
     OceanPage("", state = homeState, heading = {
-        OceanHeading(account.displayName?.takeIf { it.isNotBlank() }?.let { "Hola, $it" } ?: "Oceans",
-            if (offline) "Sin conexión" else null) {
-            if (!offline) DockButton(R.drawable.refresh, "Actualizar inicio", {
-                refresh++
-                model.refresh()
-            }, enabled = !loading)
-            OceansAvatar(account) { nav.navigate(OceansProfileRoute) }
+        Box(Modifier.oceansAssembly(0)) {
+            OceanHeading(
+                account.displayName?.takeIf { it.isNotBlank() }?.let { "Hola, $it" } ?: "Oceans",
+                if (offline) "Sin conexión" else null,
+            ) {
+                if (!offline) DockButton(R.drawable.refresh, "Actualizar inicio", {
+                    refresh++
+                    model.refresh()
+                }, enabled = !loading)
+                OceansAvatar(account) { nav.navigate(OceansProfileRoute) }
+            }
         }
     }) {
         if (picks.isNotEmpty() || local.isNotEmpty()) item(key = "featured") {
@@ -195,7 +199,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                         offline -> "Descargas"
                         else -> "Historial"
                     },
-                    modifier = Modifier.graphicsLayer {
+                    modifier = Modifier.oceansAssembly(1).graphicsLayer {
                         val distance = if (motion) kotlin.math.abs(pager.getOffsetDistanceInPages(index)).coerceAtMost(1f) else 0f
                         scaleX = 1f - .05f * distance
                         scaleY = scaleX
@@ -215,7 +219,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                 }
             }
         } else if (prefs != null) item(key = "welcome_track") {
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))) {
+            Box(Modifier.fillMaxWidth().oceansAssembly(1).clip(RoundedCornerShape(24.dp))) {
                 OceanArtwork(Modifier.matchParentSize(), quiet = true)
                 Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OceanKicker("Sesión sin conexión")
@@ -226,20 +230,24 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
         }
         if (loading && picks.isEmpty()) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (local.isNotEmpty() && (picks.isNotEmpty() || local.size > 1)) item(key = "recent") {
-            OceanSection(if (offline) "Para escuchar sin conexión" else "Sigue escuchando")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(local.size, key = { local[it].id }) { index ->
-                    val song = local[index]
-                    OceanHomeCard(song.title, song.artists.joinToString { it.name }, song.thumbnailUrl) {
-                        player?.playQueue(ListQueue(if (offline) "Descargas" else "Historial", local.map { it.toMediaItem() }, index))
+            Column(Modifier.oceansAssembly(2)) {
+                OceanSection(if (offline) "Para escuchar sin conexión" else "Sigue escuchando")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(local.size, key = { local[it].id }) { index ->
+                        val song = local[index]
+                        OceanHomeCard(song.title, song.artists.joinToString { it.name }, song.thumbnailUrl) {
+                            player?.playQueue(ListQueue(if (offline) "Descargas" else "Historial", local.map { it.toMediaItem() }, index))
+                        }
                     }
                 }
             }
         }
         if (!offline) {
             if (!taste.complete && prefs != null) item(key = "personalize") {
-                OceanRow("Personaliza tu inicio", "Elige tus artistas y géneros favoritos",
-                    icon = R.drawable.tune, onClick = { nav.navigate(OceansTasteRoute) })
+                Box(Modifier.oceansAssembly(2)) {
+                    OceanRow("Personaliza tu inicio", "Elige tus artistas y géneros favoritos",
+                        icon = R.drawable.tune, onClick = { nav.navigate(OceansTasteRoute) })
+                }
             }
             if (preferred.isNotEmpty()) item(key = "artists") {
                 OceanSection("Tus artistas")
