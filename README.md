@@ -1,5 +1,7 @@
 # Oceans para Android
 
+**[Descargar Oceans Prueba 0.8.0 B5 · APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e49123779d2fe8789a47ad91130a0542b2105132/Oceans-Prueba-0.8.0-B5-universal.apk)** · [SHA-256](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e49123779d2fe8789a47ad91130a0542b2105132/Oceans-0.8.0-B5-SHA256.txt)
+
 **[Descargar Oceans Prueba 0.8.0 B3.1 · APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/c12e764dcb996ef95d43339750290b5fc4f3e5b8/Oceans-Prueba-0.8.0-B3.1-universal.apk)** · [SHA-256](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/c12e764dcb996ef95d43339750290b5fc4f3e5b8/Oceans-0.8.0-B3.1-SHA256.txt)
 
 **[Descargar Oceans Prueba 0.8.0 B3 · APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/3401914a278a007aa7032e848b17c2bf65facea7/Oceans-Prueba-0.8.0-B3-universal.apk)** · [SHA-256](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/3401914a278a007aa7032e848b17c2bf65facea7/Oceans-0.8.0-B3-SHA256.txt)
@@ -18,7 +20,7 @@ Oceans reúne tus canciones, favoritos y playlists en una biblioteca local. Pued
 
 ## Descargas de Oceans para Android
 
-**Última versión de prueba · Oceans Prueba 0.8.0 B3.1**. La APK universal incluye ARM64. El paquete es `app.oceans.music.next.fast` y el código de versión es 84. La firma coincide con la B3. Si ya tienes Oceans Prueba, abre la APK y elige **Actualizar**. Si Android pide desinstalar, cancela.
+**Última versión de prueba · Oceans Prueba 0.8.0 B5**. La APK universal incluye ARM64. El paquete es `app.oceans.music.next.fast` y el código de versión es 85. Se comprobó la actualización sobre B3.1 en el emulador con una playlist, su portada, el orden de pistas y un favorito. En **Ajustes → Actualizaciones** puedes buscar betas públicas y versiones estables compatibles.
 
 En **Ajustes → Personalización** puedes recorrer estilos de reproductor, comparar colores y probar las letras antes de aplicar. **Movimiento** reúne la reducción de animaciones y el control del sonido del carrusel.
 
@@ -28,6 +30,7 @@ En **Ajustes → Personalización** puedes recorrer estilos de reproductor, comp
 
 | Versión | APK | Cambios y código correspondiente |
 | --- | --- | --- |
+| **v0.8.0-B5 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e49123779d2fe8789a47ad91130a0542b2105132/Oceans-Prueba-0.8.0-B5-universal.apk) | Intro de llenado, Inicio por bloques, Biblioteca en Portadas o Lista, seis minirreproductores y avisos de actualización. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/9edcc7f13e8387ae0a967c5451cec843eca5dcd8) |
 | **v0.8.0-B3.1 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/c12e764dcb996ef95d43339750290b5fc4f3e5b8/Oceans-Prueba-0.8.0-B3.1-universal.apk) | Centro de Personalización adaptable, carrusel 3D, vistas previas de color y letras y clics en estéreo configurables. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/a8e2a5365fcfbed32e937e335f7326ee6a2d06f8) |
 | **v0.8.0-B3 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/3401914a278a007aa7032e848b17c2bf65facea7/Oceans-Prueba-0.8.0-B3-universal.apk) | Coral, Surco, Abisal, Frecuencia, Verso y Prisma, más paletas claras y oscuras, y tarjetas de contacto para el equipo. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/2fb6a338b1c6ed7b771a091ddfbcd77397423311) |
 | **v0.8.0-B2 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/22473248370ea95a973e0b3a5d6f354dd8261558/Oceans-Prueba-0.8.0-B2-universal.apk) | Pase local, seis paletas claras, edición de playlists, cola, historial y ecualizador por bandas. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/31b62761b6b454c58d45af5b42623ecafd50033b) |
