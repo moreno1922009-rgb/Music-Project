@@ -1,5 +1,7 @@
 # Oceans para Android
 
+**[Descargar Oceans Prueba 0.9.0 · APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e39a230d869ec9f6719a12e8944836ba20625467/Oceans-Prueba-0.9.0-universal.apk)** · [SHA-256](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e39a230d869ec9f6719a12e8944836ba20625467/Oceans-0.9.0-SHA256.txt)
+
 **[Descargar Oceans Prueba 0.8.0 B5 · APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e49123779d2fe8789a47ad91130a0542b2105132/Oceans-Prueba-0.8.0-B5-universal.apk)** · [SHA-256](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e49123779d2fe8789a47ad91130a0542b2105132/Oceans-0.8.0-B5-SHA256.txt)
 
 **[Descargar Oceans Prueba 0.8.0 B3.1 · APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/c12e764dcb996ef95d43339750290b5fc4f3e5b8/Oceans-Prueba-0.8.0-B3.1-universal.apk)** · [SHA-256](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/c12e764dcb996ef95d43339750290b5fc4f3e5b8/Oceans-0.8.0-B3.1-SHA256.txt)
@@ -20,7 +22,11 @@ Oceans reúne tus canciones, favoritos y playlists en una biblioteca local. Pued
 
 ## Descargas de Oceans para Android
 
-**Última versión de prueba · Oceans Prueba 0.8.0 B5**. La APK universal incluye ARM64. El paquete es `app.oceans.music.next.fast` y el código de versión es 85. Se comprobó la actualización sobre B3.1 en el emulador con una playlist, su portada, el orden de pistas y un favorito. En **Ajustes → Actualizaciones** puedes buscar betas públicas y versiones estables compatibles.
+**Última versión de prueba · Oceans Prueba 0.9.0**. APK universal para Android 7 o posterior, incluido ARM64. Conserva el paquete `app.oceans.music.next.fast` y la firma de B5. El código de versión es 90. Guarda una copia de tu biblioteca antes de actualizar. Si Android pide desinstalar, cancela.
+
+- En Inicio puedes elegir Clásico, Oceans Flow o Adaptativo. En Flow, toca una portada para acercarla y vuelve a tocarla para escuchar la canción. Pulsa «¿Por qué?» para ver el motivo o descartar la sugerencia.
+- En **Ajustes → Personalización → Descubrimiento** puedes pausar el historial local con Sesión privada y controlar la radio infinita. Las recomendaciones se calculan en el dispositivo. Esta prueba no conecta con Supabase.
+- Busca desde una letra y desplázate para ver más canciones cuando el proveedor las ofrezca. También puedes buscar fragmentos de cuatro caracteres o más en las letras guardadas de tu biblioteca.
 
 En **Ajustes → Personalización** puedes recorrer estilos de reproductor, comparar colores y probar las letras antes de aplicar. **Movimiento** reúne la reducción de animaciones y el control del sonido del carrusel.
 
@@ -30,6 +36,7 @@ En **Ajustes → Personalización** puedes recorrer estilos de reproductor, comp
 
 | Versión | APK | Cambios y código correspondiente |
 | --- | --- | --- |
+| **v0.9.0 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e39a230d869ec9f6719a12e8944836ba20625467/Oceans-Prueba-0.9.0-universal.apk) | Oceans Flow opcional, recomendaciones locales, búsqueda ampliada, sesión privada e intro Perla. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/71791186c5d4ec189f930e76d5b7112b2852975d) |
 | **v0.8.0-B5 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e49123779d2fe8789a47ad91130a0542b2105132/Oceans-Prueba-0.8.0-B5-universal.apk) | Intro de llenado, Inicio por bloques, Biblioteca en Portadas o Lista, seis minirreproductores y avisos de actualización. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/9edcc7f13e8387ae0a967c5451cec843eca5dcd8) |
 | **v0.8.0-B3.1 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/c12e764dcb996ef95d43339750290b5fc4f3e5b8/Oceans-Prueba-0.8.0-B3.1-universal.apk) | Centro de Personalización adaptable, carrusel 3D, vistas previas de color y letras y clics en estéreo configurables. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/a8e2a5365fcfbed32e937e335f7326ee6a2d06f8) |
 | **v0.8.0-B3 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/3401914a278a007aa7032e848b17c2bf65facea7/Oceans-Prueba-0.8.0-B3-universal.apk) | Coral, Surco, Abisal, Frecuencia, Verso y Prisma, más paletas claras y oscuras, y tarjetas de contacto para el equipo. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/2fb6a338b1c6ed7b771a091ddfbcd77397423311) |

@@ -491,3 +491,12 @@ dialog .build-picker{margin:16px 0}
 #choices>span,.file span{color:#d2e2ec}
 .file>div:last-child,.file .pill{max-width:100%;overflow-wrap:anywhere}
 @media(max-width:520px){dialog{padding:23px 20px}.build-picker{grid-template-columns:minmax(0,1fr)}}
+
+.flow-feature {
+  padding: clamp(28px, 6vw, 82px);
+  border-radius: 32px;
+  background: linear-gradient(90deg, #041520ee, #041520bb 44%, #04152018), url(assets/flow.webp) center 19% / cover;
+}
+.flow-feature h2 { font-size: clamp(38px, 6vw, 80px); margin: 18px 0; }
+.flow-feature p { max-width: 460px; line-height: 1.55; margin-bottom: 16px; }
+.flow-feature .pill { margin-top: 14px; }
