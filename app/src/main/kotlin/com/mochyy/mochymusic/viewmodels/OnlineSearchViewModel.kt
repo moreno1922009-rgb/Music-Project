@@ -108,7 +108,8 @@ constructor(
     private fun SearchSummaryPage.withoutRepeats() =
         copy(summaries = summaries.map { section -> section.copy(items = section.items.distinctBy { it.id }) })
 
-    private var loadingMore = false
+    var loadingMore by mutableStateOf(false)
+        private set
 
     fun loadMore() {
         val filter = filter.value?.value
@@ -131,7 +132,7 @@ constructor(
                     .filterYoutubeShorts(hideYoutubeShorts)
                 viewStateMap[filter] = ItemsPage(
                     (viewState.items + newItems).distinctBy { it.id },
-                    searchResult.continuation
+                    searchResult.continuation?.takeUnless { it == continuation }
                 )
             }
             } finally { loadingMore = false }

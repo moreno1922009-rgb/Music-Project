@@ -200,10 +200,10 @@ internal fun OceansLibrary(nav: NavController) {
                     }
                     if (showCovers) itemsIndexed(rows, key = { _, row -> "lists-" + row.first().id }) { _, row ->
                         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEach { list ->
+                            row.forEachIndexed { column, list ->
                                 val active = playlistId == list.id
                                 val shape = RoundedCornerShape(16.dp)
-                                Column(Modifier.weight(1f).clip(shape).clickable { open(list.id) }) {
+                                Column(Modifier.weight(1f).coverEntry(column).clip(shape).clickable { open(list.id) }) {
                                     Box(Modifier.clip(shape)) {
                                         if (list.id == newPlaylistId && millis > 0) NewlyCreatedCover(list.title, list.thumbnailUrl)
                                         else OceanPlaylistCover(list.title, list.thumbnailUrl, showTitle = false)

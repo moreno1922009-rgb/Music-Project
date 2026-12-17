@@ -32,7 +32,7 @@ internal fun OceansRecent(nav: NavController) {
             onClick = { nav.navigate("history") }, icon = R.drawable.history) }
         when {
             failed -> item { TextButton(onClick = { retry++ }) { Text("No se pudo leer el historial. Reintentar") } }
-            songs == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            songs == null -> item { OceanLoading() }
             rows.isEmpty() -> item { OceanRow("Aún no hay escuchas", "Aquí verás tus últimas canciones.") }
             player == null -> item { OceanRow("Conectando al reproductor…") }
             else -> itemsIndexed(rows) { index, song ->

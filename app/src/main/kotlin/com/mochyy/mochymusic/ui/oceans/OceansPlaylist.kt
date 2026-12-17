@@ -92,7 +92,7 @@ internal fun OceansPlaylist(nav: NavController, id: String, modifier: Modifier =
     val back: (() -> Unit)? = if (embedded) null else { { nav.navigateUp() } }
     OceanPage(list?.title ?: "Lista", back = back, modifier = modifier) {
         when {
-            loaded == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            loaded == null -> item { OceanLoading() }
             list == null -> item { OceanRow("Lista no disponible", "Regresa a Biblioteca para elegir otra lista.") }
             else -> {
                 item {

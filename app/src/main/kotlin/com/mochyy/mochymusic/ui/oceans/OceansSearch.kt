@@ -111,14 +111,23 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
     LaunchedEffect(db) { library = withContext(Dispatchers.IO) { db.oceansLibrarySongs() } }
     val query = input.trim()
     var online by remember { mutableStateOf<Pair<String, List<SongItem>>?>(null) }
-    LaunchedEffect(query, offline, localOnly, hideExplicit) {
+    var retry by remember { mutableIntStateOf(0) }
+    var searchFailed by remember { mutableStateOf(false) }
+    var continuation by remember { mutableStateOf<String?>(null) }
+    var moreFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(query, offline, localOnly, hideExplicit, retry) {
+        searchFailed = false
+        moreFailed = false
+        continuation = null
         online = null
         if (query.isEmpty() || offline || localOnly) return@LaunchedEffect
         delay(300)
         val response = YouTube.search(query, FILTER_SONG)
         response.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        searchFailed = response.isFailure
+        continuation = response.getOrNull()?.continuation
         online = query to response.getOrNull()?.items.orEmpty().filterIsInstance<SongItem>()
-            .filter { !hideExplicit || !it.explicit }.take(8)
+            .filter { !hideExplicit || !it.explicit }
     }
     // Rebuild only when the visible catalogue changes, never per keystroke.
     val index = remember(library, downloads, recent, offline, localOnly, hideExplicit) {
@@ -141,14 +150,32 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
     val localMatches by key(catalogue, query) {
         produceState<List<OceanSearchHit>?>(null) {
             if (catalogue != null && query.isNotEmpty()) {
-                value = withContext(Dispatchers.Default) { catalogue.matches(query) }
+                value = withContext(Dispatchers.Default) { catalogue.matches(query, 40) }
+                if (query.length >= 4) {
+                    delay(300)
+                    val ids = db.oceansLyricsMatches(query).toSet()
+                    val matches = (if (offline) downloads else downloads + library)
+                        .filter { it.id in ids && (!hideExplicit || !it.song.explicit) }
+                        .map { OceanSearchHit(it.id, it.title, it.artists.joinToString { a -> a.name }, it.thumbnailUrl, local = it) }
+                    value = (value.orEmpty() + matches).distinctBy { it.id }
+                }
             }
         }
     }
     val suggestions = (localMatches.orEmpty() +
         online?.second.orEmpty().takeIf { online?.first == query && !localOnly && !offline }.orEmpty().filter { !hideExplicit || !it.explicit }.map { item ->
             OceanSearchHit(item.id, item.title, item.artists.joinToString { it.name }, item.thumbnail, item)
-        }).distinctBy { it.id }.take(5)
+        }).distinctBy { it.id }
+    val tablet = isOceansTablet()
+    fun playHit(hit: OceanSearchHit) {
+        hit.remote?.let {
+            record(it)
+            player?.playQueue(YouTubeQueue.radio(it.toMediaMetadata()))
+        }
+        hit.local?.let {
+            player?.playQueue(com.mochyy.mochymusic.playback.queues.ListQueue(hit.title, listOf(it.toMediaItem()), 0))
+        }
+    }
     OceanPage("", heading = {
         OceanHeading("Buscar")
         OceanSearchField(input, { input = it }) {
@@ -165,22 +192,49 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
         )
     }) {
         if (query.isNotEmpty()) {
-            item { OceanSection("Sugerencias") }
-            items(suggestions, key = { "suggestion-${it.id}" }) { hit ->
-                OceanRow(hit.title, hit.artist, hit.artwork, true, onClick = {
-                    hit.remote?.let { song ->
-                        record(song)
-                        player?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+            if (suggestions.isNotEmpty()) {
+                val best = suggestions.first()
+                val preview = if (tablet && suggestions.size > 1) suggestions.drop(1).take(3) else emptyList()
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { BestMatch(best) { playHit(best) } }
+                        if (preview.isNotEmpty()) Column(Modifier.weight(1f)) {
+                            preview.forEach { hit ->
+                                OceanRow(hit.title, hit.artist, hit.artwork, true, onClick = { playHit(hit) })
+                            }
+                        }
                     }
-                    hit.local?.let { song ->
-                        player?.playQueue(com.mochyy.mochymusic.playback.queues.ListQueue(
-                            hit.title, listOf(song.toMediaItem()), 0))
-                    }
-                })
+                }
+                items(suggestions.drop(1 + preview.size), key = { "suggestion-${it.id}" }) { hit ->
+                    OceanRow(hit.title, hit.artist, hit.artwork, true, onClick = { playHit(hit) })
+                }
             }
-            if (suggestions.isEmpty()) {
+            if (!offline && !localOnly && searchFailed) item {
+                TextButton({ retry++ }) { Text("No se pudo buscar en línea · Reintentar") }
+            }
+            if (!offline && !localOnly && online?.first == query) continuation?.let { token ->
+                item(key = "more-$query") {
+                    if (moreFailed) TextButton({ moreFailed = false }) { Text("Reintentar más resultados") }
+                    else {
+                        OceanLoading(2)
+                        LaunchedEffect(token, query) {
+                            val next = YouTube.searchContinuation(token).getOrElse {
+                                if (it is CancellationException) throw it
+                                moreFailed = true
+                                return@LaunchedEffect
+                            }
+                            val before = online?.second.orEmpty()
+                            val extra = next.items.filterIsInstance<SongItem>().filter { !hideExplicit || !it.explicit }
+                            val combined = (before + extra).distinctBy { it.id }
+                            online = query to combined
+                            continuation = next.continuation?.takeIf { it != token && combined.size > before.size }
+                        }
+                    }
+                }
+            }
+            if (suggestions.isEmpty() && !searchFailed && continuation == null) {
                 if (localMatches == null || (!offline && !localOnly && online?.first != query)) {
-                    item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    item { OceanLoading() }
                 } else item {
                     OceanRow("Sin coincidencias", if (offline) "Solo se muestran las canciones descargadas." else "Prueba con otra parte del nombre.")
                     if (offline) TextButton(onClick = { nav.navigateToTab(Screens.Library.route) }) { Text("Abrir biblioteca") }
@@ -262,33 +316,42 @@ internal fun OceansSearchResults(nav: NavController, account: OceansAccountViewM
                 OceanRow("No se pudo buscar", "Comprueba tu conexión a Internet.")
                 TextButton(onClick = model::retry) { Text("Reintentar") }
             }
-            results == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            results == null -> item { OceanLoading() }
             results.isEmpty() -> item { OceanRow("Sin resultados", "Prueba con otra canción, artista o álbum.") }
-            else -> items(results, key = { it.id }) { entry ->
-                val subtitle = when (entry) {
-                    is SongItem -> "Canción · " + entry.artists.joinToString { it.name }
-                    is AlbumItem -> listOfNotNull("Álbum", entry.artists?.joinToString { it.name }).joinToString(" · ")
-                    is PlaylistItem -> "Lista"
-                    is ArtistItem -> "Artista"
+            else -> {
+                if (filter == null) item {
+                    TextButton({ model.filter.value = FILTER_SONG }) { Text("Explorar todas las canciones") }
                 }
-                OceanRow(entry.title, subtitle, entry.thumbnail, true, onClick = {
-                    record(entry)
-                    when (entry) {
-                        is SongItem -> player?.playQueue(YouTubeQueue.radio(entry.toMediaMetadata()))
-                        is AlbumItem -> nav.navigate("album/${entry.id}")
-                        is ArtistItem -> nav.navigate("artist/${entry.id}")
-                        is PlaylistItem -> nav.navigate("online_playlist/${entry.id}")
+                items(results, key = { it.id }) { entry ->
+                    val subtitle = when (entry) {
+                        is SongItem -> "Canción · " + entry.artists.joinToString { it.name }
+                        is AlbumItem -> listOfNotNull("Álbum", entry.artists?.joinToString { it.name }).joinToString(" · ")
+                        is PlaylistItem -> "Lista"
+                        is ArtistItem -> "Artista"
                     }
-                }) {
-                    if (entry is SongItem && player != null) OceanTrackActions(
-                        onNext = { player.playNext(entry.toMediaItem()) },
-                        onQueue = { player.addToQueue(entry.toMediaItem()) },
-                        onMore = { menu.show { YouTubeSongMenu(entry, nav, menu::dismiss) } },
-                    )
+                    OceanRow(entry.title, subtitle, entry.thumbnail, true, onClick = {
+                        record(entry)
+                        when (entry) {
+                            is SongItem -> player?.playQueue(YouTubeQueue.radio(entry.toMediaMetadata()))
+                            is AlbumItem -> nav.navigate("album/${entry.id}")
+                            is ArtistItem -> nav.navigate("artist/${entry.id}")
+                            is PlaylistItem -> nav.navigate("online_playlist/${entry.id}")
+                        }
+                    }) {
+                        if (entry is SongItem && player != null) OceanTrackActions(
+                            onNext = { player.playNext(entry.toMediaItem()) },
+                            onQueue = { player.addToQueue(entry.toMediaItem()) },
+                            onMore = { menu.show { YouTubeSongMenu(entry, nav, menu::dismiss) } },
+                        )
+                    }
                 }
             }
         }
-        if (page?.continuation != null) item { TextButton(onClick = model::loadMore) { Text("Cargar más") } }
+        if (page?.continuation != null) item {
+            LaunchedEffect(page.continuation, filter) { model.loadMore() }
+            if (model.loadingMore) OceanLoading(2)
+            else TextButton(onClick = model::loadMore) { Text("Cargar más") }
+        }
     }
 }
 
@@ -324,3 +387,21 @@ private data class OceanSearchHit(
     val remote: SongItem? = null,
     val local: com.mochyy.mochymusic.db.entities.Song? = null,
 )
+
+@Composable
+private fun BestMatch(hit: OceanSearchHit, play: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 450.dp
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = play).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            OceanCover(hit.artwork, Modifier.size(if (wide) 148.dp else 80.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Mejor resultado", style = MaterialTheme.typography.labelMedium)
+                Text(hit.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(hit.artist, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            FilledIconButton(play) { Icon(painterResource(R.drawable.play), "Reproducir") }
+        }
+    }
+}

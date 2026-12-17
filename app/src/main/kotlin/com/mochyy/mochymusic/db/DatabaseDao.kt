@@ -762,6 +762,9 @@ interface DatabaseDao {
     @Query("SELECT * FROM lyrics WHERE id = :id")
     fun lyrics(id: String?): Flow<LyricsEntity?>
 
+    @Query("SELECT id FROM lyrics WHERE lyrics != 'LYRICS_NOT_FOUND' AND instr(lower(lyrics), lower(:fragment)) > 0 LIMIT 100")
+    suspend fun oceansLyricsMatches(fragment: String): List<String>
+
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     @Query("SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE songCount > 0 ORDER BY rowId")

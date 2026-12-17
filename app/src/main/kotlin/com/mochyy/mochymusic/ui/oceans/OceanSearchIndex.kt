@@ -6,8 +6,8 @@ import java.util.Locale
 internal class OceanSearchIndex<T>(entries: Sequence<T>, text: (T) -> String) {
     private val indexed = entries.map { it to oceanSearchWords(text(it)) }.toList()
 
-    // Keep only five candidates. Equal scores retain the catalogue order (downloads first).
-    fun matches(query: String): List<T> {
+    // Keep a bounded set of candidates. Equal scores retain the catalogue order (downloads first).
+    fun matches(query: String, limit: Int = 5): List<T> {
         val terms = oceanSearchWords(query)
         if (terms.isEmpty()) return emptyList()
         val best = mutableListOf<Pair<T, Int>>()
@@ -24,9 +24,9 @@ internal class OceanSearchIndex<T>(entries: Sequence<T>, text: (T) -> String) {
                 }
             }
             val position = best.indexOfFirst { it.second < score }.let { if (it == -1) best.size else it }
-            if (position < 5) {
+            if (position < limit) {
                 best.add(position, entry to score)
-                if (best.size > 5) best.removeAt(5)
+                if (best.size > limit) best.removeAt(5)
             }
         }
         return best.map { it.first }

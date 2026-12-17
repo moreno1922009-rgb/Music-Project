@@ -218,7 +218,7 @@ internal fun OceansAccount(
                                 TextButton(onClick = { vm.show(Page.Recover) }, enabled = !vm.busy,
                                     modifier = Modifier.align(Alignment.End)) { Text("Olvidé mi contraseña") }
                             }
-                            if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            if (vm.busy) OceanLoading(1)
                             vm.notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                             if (vm.page != Page.AwaitRecovery) Button(
                                 onClick = { passwordVisible = false; vm.submit(email, password, code) },
@@ -255,7 +255,7 @@ internal fun OceansAccount(
                 }
             }
         }
-        if (vm.busy && (vm.signedIn || vm.restoreFailed)) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (vm.busy && (vm.signedIn || vm.restoreFailed)) item { OceanLoading(1) }
         if (vm.signedIn || vm.restoreFailed) vm.notice?.let { message -> item { Text(message, style = MaterialTheme.typography.bodyMedium) } }
     }
     if (entering && entryMotion) {

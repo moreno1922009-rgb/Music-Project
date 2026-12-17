@@ -196,7 +196,7 @@ fun UpdatePromptSheet(
                     .padding(14.dp)
             ) {
 
-                AppIconImage(
+                if (downloading) com.mochyy.mochymusic.ui.oceans.WaterDownload(progress) else AppIconImage(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(12.dp)),

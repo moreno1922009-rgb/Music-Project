@@ -137,7 +137,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
         catch (_: Exception) { failed = true }
         finally { loading = false }
     }
-    fun clean(items: List<YTItem>) = items.filterExplicit(hideExplicit).filterVideoSongs(hideVideo).filterYoutubeShorts(hideShorts).filterAiGenerated(hideAi).distinctBy { it.id }
+    fun clean(items: List<YTItem>) = items.filterNot { it.id in com.mochyy.mochymusic.utils.NotRecommended }.filterExplicit(hideExplicit).filterVideoSongs(hideVideo).filterYoutubeShorts(hideShorts).filterAiGenerated(hideAi).distinctBy { it.id }
     fun open(item: YTItem) {
         when (item) {
             is ArtistItem -> nav.navigate("artist/${item.id}")
@@ -147,8 +147,74 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
         }
     }
     val preferred = remember(top, taste) { (top.map { Triple(it.id, it.title, it.thumbnailUrl) } + taste.artists.map { Triple(it.id, it.title, it.thumbnail) }).distinctBy { it.first }.take(8) }
-    val recommendations = remember(feed, discovery, categories, hideExplicit, hideVideo, hideShorts, hideAi) {
-        clean(feed.songs + discovery.orEmpty().map { it.recommendation } + categories.orEmpty().flatMap { it.items }).filterIsInstance<SongItem>()
+    val events by remember(db) { db.recentEvents(180) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val dna = remember(events) {
+        events.flatMap { it.song.artists }.groupingBy { it.name }.eachCount()
+            .entries.sortedByDescending { it.value }.associate { it.key to it.value }
+    }
+    val rediscover = remember(events, hideExplicit, hideVideo) {
+        val cutoff = java.time.LocalDateTime.now().minusDays(14)
+        events.distinctBy { it.song.id }.filter { it.event.timestamp.isBefore(cutoff) }
+            .map { it.song }.filterNot { (hideExplicit && it.song.explicit) || (hideVideo && it.song.isVideo) }
+            .sortedByDescending { it.song.totalPlayTime }.take(12)
+    }
+    val (exploring, _) = com.mochyy.mochymusic.utils.rememberPreference(exploreKey, false)
+    val flowMode = useFlow()
+    var hidden by remember { mutableStateOf(com.mochyy.mochymusic.utils.NotRecommended.songs) }
+    var undo by remember { mutableStateOf<String?>(null) }
+    val pool = remember(feed, discovery, categories, hideExplicit, hideVideo, hideShorts, hideAi) {
+        clean(feed.songs + discovery.orEmpty().map { it.recommendation } + feed.genres +
+            categories.orEmpty().flatMap { it.items } + feed.popular).filterIsInstance<SongItem>().take(240)
+    }
+    val skipJson = prefs?.get(androidx.datastore.preferences.core.stringPreferencesKey("oceans_radio_skips"))
+    val ranked by produceState<List<MixCandidate<SongItem>>>(emptyList(), pool, events, preferred, hidden, skipJson, exploring, flowMode) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val saved = db.getSongsByIds(pool.map { it.id }).associateBy { it.id }
+            val hour = java.time.LocalTime.now().hour / 4
+            val affinity = mutableMapOf<String, Int>()
+            for ((event, song) in events) {
+                val full = song.song.duration > 0 && event.playTime >= song.song.duration * 850L
+                val points = 1 + (if (full) 2 else 0) + (if (event.timestamp.hour / 4 == hour) 2 else 0)
+                for (artist in song.artists) affinity[artist.name] = (affinity[artist.name] ?: 0) + points
+            }
+            val skips = runCatching { org.json.JSONObject(skipJson ?: "{}") }.getOrDefault(org.json.JSONObject())
+            val charts = feed.popular.map { it.id }.toSet()
+            val related = (feed.genres.map { it.id } + discovery.orEmpty().map { it.recommendation.id }).toSet()
+            val favorites = preferred.map { it.second }.toSet()
+            val speed = Regex("""\b(slowed|sped[ -]*up|speed[ -]*up)\b""", RegexOption.IGNORE_CASE)
+            oceanMix(pool.mapNotNull { item ->
+                val skipped = skips.optInt(item.id)
+                if (item.id in hidden || skipped >= 3 || speed.containsMatchIn(item.title)) return@mapNotNull null
+                val localSong = saved[item.id]?.song
+                val artist = item.artists.firstOrNull()?.name.orEmpty()
+                val score = item.artists.maxOfOrNull { affinity[it.name] ?: 0 } ?: 0
+                val familiar = artist in favorites || score > 0 || localSong?.liked == true || localSong?.inLibrary != null
+                val group = when {
+                    item.id in charts -> 3
+                    familiar -> 0
+                    item.id in related -> 1
+                    else -> 2
+                }
+                val reason = when {
+                    localSong?.liked == true -> "La guardaste en favoritos."
+                    score > 0 -> "Has escuchado a $artist en tus sesiones recientes."
+                    artist in favorites -> "Está entre tus artistas preferidos."
+                    group == 3 -> "Aparece en las listas de tendencias."
+                    group == 1 -> "Viene de tus géneros o recomendaciones relacionadas."
+                    else -> "Una propuesta para descubrir artistas."
+                }
+                MixCandidate(item, group, artist, score.coerceAtMost(25) +
+                    (if (localSong?.liked == true) 12 else if (localSong?.inLibrary != null) 6 else 0) - skipped * 10, reason)
+            }, exploring && flowMode)
+        }
+    }
+    val recommendations = ranked.map { it.track }.filterNot { it.id in hidden || (hideExplicit && it.explicit) || (hideVideo && it.isVideoSong) }
+    val actions: @Composable (SongItem) -> Unit = { track ->
+        DiscoveryActions(track, ranked.firstOrNull { it.track.id == track.id }?.reason.orEmpty(), { open(track) }) {
+            com.mochyy.mochymusic.utils.NotRecommended.add(track.id)
+            hidden = hidden + track.id
+            undo = track.id
+        }
     }
     val homeState = rememberLazyListState()
     val trendingVideos = clean(feed.popular + videoRow.orEmpty().map { it.item }).filterIsInstance<SongItem>().filter { it.isVideoSong }.take(16)
@@ -183,7 +249,17 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             }
         }
     }) {
-        if (picks.isNotEmpty() || local.isNotEmpty()) item(key = "featured") {
+        if (!offline) item(key = "discovery") { DiscoverySelector() }
+        undo?.let { id ->
+            item { TextButton({
+                com.mochyy.mochymusic.utils.NotRecommended.remove(id)
+                hidden = hidden - id
+                undo = null
+            }) { Text("Canción oculta · Deshacer") } }
+        }
+        if (flowMode && picks.isNotEmpty()) item(key = "flow") {
+            FlowScene(recommendations, ::open, actions)
+        } else if (picks.isNotEmpty() || local.isNotEmpty()) item(key = "featured") {
             val count = picks.size.takeIf { it > 0 } ?: minOf(local.size, 5)
             val pager = rememberPagerState { count }
             val motion = oceansNavigationMillis() > 0
@@ -210,6 +286,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                     else player?.playQueue(ListQueue(if (offline) "Descargas" else "Historial", local.map { it.toMediaItem() }, index))
                 }
             }
+            picks.getOrNull(pager.currentPage)?.let { actions(it) }
             if (count > 1) Row(Modifier.fillMaxWidth().padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
                 repeat(count) { i ->
@@ -228,7 +305,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                 }
             }
         }
-        if (loading && picks.isEmpty()) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (loading && picks.isEmpty()) item { OceanLoading() }
         if (local.isNotEmpty() && (picks.isNotEmpty() || local.size > 1)) item(key = "recent") {
             Column(Modifier.oceansAssembly(2)) {
                 OceanSection(if (offline) "Para escuchar sin conexión" else "Sigue escuchando")
@@ -238,6 +315,18 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                         OceanHomeCard(song.title, song.artists.joinToString { it.name }, song.thumbnailUrl) {
                             player?.playQueue(ListQueue(if (offline) "Descargas" else "Historial", local.map { it.toMediaItem() }, index))
                         }
+                    }
+                }
+            }
+        }
+        if (dna.isNotEmpty()) item(key = "dna") { MusicalDNA(dna) }
+        if (!offline && rediscover.isNotEmpty()) item(key = "rediscover") {
+            OceanSection("Viaje musical")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(rediscover.size, key = { rediscover[it].id }) { i ->
+                    val track = rediscover[i]
+                    OceanHomeCard(track.title, track.artists.joinToString { it.name }, track.thumbnailUrl) {
+                        player?.playQueue(ListQueue("Viaje musical", rediscover.map { it.toMediaItem() }, i))
                     }
                 }
             }

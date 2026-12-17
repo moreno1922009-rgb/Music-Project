@@ -53,7 +53,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
     val user = account.userId
     val initial = remember(prefs, user) { prefs?.let { readOceansTaste(it, user) } }
     if (initial == null) {
-        OceanPage("Tus gustos musicales") { item { LinearProgressIndicator(Modifier.fillMaxWidth()) } }
+        OceanPage("Tus gustos musicales") { item { OceanLoading() } }
         return
     }
     var chosenJson by rememberSaveable(user) { mutableStateOf(tasteJson.encodeToString(initial.artists)) }
@@ -115,7 +115,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
                 }
             }
         }
-        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (loading) item { OceanLoading() }
         if (failed) item { TextButton(onClick = { retry++ }) { Text("Reintentar búsqueda") } }
         if (!loading && !failed && results.isEmpty()) item { Text("Busca un artista por su nombre.") }
         items(results, key = { "artist-" + it.id }) { a ->
