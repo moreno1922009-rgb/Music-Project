@@ -4,14 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
@@ -19,7 +16,6 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.navigation.NavController
-import coil3.compose.AsyncImage
 import com.mochyy.mochymusic.account.OceansAccountViewModel
 import com.mochyy.mochymusic.utils.dataStore
 import com.music.innertube.YouTube
@@ -166,8 +162,6 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
 @Composable
 internal fun OceansAvatar(account: OceansAccountViewModel, onClick: () -> Unit) {
     FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        if (account.avatarUrl != null) AsyncImage(account.avatarUrl, "Perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop,
-            error = androidx.compose.ui.res.painterResource(com.mochyy.mochymusic.R.drawable.person))
-        else Icon(androidx.compose.ui.res.painterResource(com.mochyy.mochymusic.R.drawable.person), "Perfil", tint = OceanCyan)
+        OceansPortrait(account.avatar, Modifier.fillMaxSize(), "Abrir mi perfil")
     }
 }

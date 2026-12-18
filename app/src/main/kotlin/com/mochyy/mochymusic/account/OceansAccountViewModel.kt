@@ -1,6 +1,7 @@
 package com.mochyy.mochymusic.account
 
 import android.app.Application
+import android.net.Uri
 import android.util.AtomicFile
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
@@ -33,7 +34,10 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         private set
     var displayName by mutableStateOf<String?>(null)
         private set
-    var avatarUrl by mutableStateOf<String?>(null)
+    // Coil accepts either the private JPEG bytes or the provider URL.
+    var avatar by mutableStateOf<Any?>(null)
+        private set
+    var photoError by mutableStateOf<String?>(null)
         private set
     var signedIn by mutableStateOf(false)
         private set
@@ -123,7 +127,47 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     val localOnly = !OceansSupabase.configured
     private val identities: OceansIdentityProvider = DeviceIdentityProvider(app)
 
-    private fun openProfile(profile: OceansIdentity) {
+    private val photos = OceansPhotoStore(
+        File(app.noBackupFilesDir, "oceans-portraits"),
+        if (localOnly) "local" else domain,
+    )
+
+    private suspend fun restorePhoto(id: String, providerUrl: String? = null) {
+        photoError = null
+        avatar = try {
+            val local = withContext(Dispatchers.IO) { photos.read(id) }
+            if (local == null) providerUrl?.takeIf { it.isNotBlank() } else local.takeIf { it.isNotEmpty() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            photoError = "No se pudo recuperar la foto. Puedes elegir otra."
+            null
+        }
+    }
+
+    fun updatePhoto(owner: String, uri: Uri?) {
+        if (!signedIn || owner != userId) return
+        perform {
+            photoError = null
+            try {
+                val jpeg = withContext(Dispatchers.IO) {
+                    val photo = uri?.let { readOceansPhoto(getApplication<Application>(), it) }
+                    ensureActive()
+                    photos.replace(owner, photo)
+                    photo
+                }
+                if (userId == owner) avatar = jpeg
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                photoError = if (uri == null) "No se pudo quitar la foto. Inténtalo de nuevo."
+                    else "No se pudo guardar la foto. Prueba con otra imagen."
+            }
+        }
+    }
+
+    private suspend fun openProfile(profile: OceansIdentity) {
+        restorePhoto(profile.id)
         userId = profile.id
         number = profile.pass
         displayName = profile.name
@@ -234,7 +278,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     fun restore() = perform {
         if (localOnly) {
             restoreFailed = true
-            identities.restore()?.let(::openProfile)
+            identities.restore()?.let { openProfile(it) }
             restoreFailed = false
             return@perform
         }
@@ -284,7 +328,8 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         signedIn = false
         userId = null
         displayName = null
-        avatarUrl = null
+        avatar = null
+        photoError = null
         restoreFailed = false
         number = null
         tasteSyncStatus = null
@@ -304,9 +349,9 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     private suspend fun openSession(active: OceansSupabase.Session) {
         storeEncrypted(file, active.refresh, domain)
         session = active
+        restorePhoto(active.userId, active.avatarUrl)
         userId = active.userId
         displayName = active.displayName ?: active.email.substringBefore("@")
-        avatarUrl = active.avatarUrl
         signedIn = true
         restoreFailed = false
         page = Page.SignIn
