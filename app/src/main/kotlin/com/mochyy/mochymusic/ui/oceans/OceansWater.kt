@@ -71,6 +71,14 @@ internal fun OceansConnectionWave() {
     val soundEnabled by rememberUpdatedState(connectionSound)
     var event by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val progress = remember { Animatable(1f) }
+    val transfer = LocalOceansHandoff.current?.transfer
+    val transferSound = rememberOceansWaterSound(R.raw.oceans_transfer)
+    LaunchedEffect(transfer) {
+        if (transfer != null && SystemClock.elapsedRealtime() - transfer.first < 1500) {
+            event = transfer
+            if (soundEnabled) transferSound()
+        }
+    }
     DisposableEffect(context, owner) {
         val manager = context.getSystemService(AudioManager::class.java)
         val known = mutableSetOf<Int>()

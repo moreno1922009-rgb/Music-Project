@@ -2,6 +2,7 @@ package com.mochyy.mochymusic.account
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -78,6 +79,17 @@ class OceansLibrarySnapshotTest {
         val serializer = OceansLibrarySnapshot.serializer()
         val restored = Json.decodeFromString(serializer, Json.encodeToString(serializer, before))
         assertEquals(before, restored)
+    }
+
+    @Test fun historyMergesBySongAndTimeWithConsent() {
+        val a = OceansLibrarySnapshot.Listen(trackA, 100, 30)
+        val b = OceansLibrarySnapshot.Listen(trackB, 101, 40)
+        assertEquals(listOf(b, a), mergeHistory(null, listOf(a), listOf(a, b)))
+        assertEquals(listOf(b), mergeHistory(listOf(a), listOf(b), listOf(a)))
+        assertEquals(listOf(a), mergeHistory(listOf(a), listOf(a), null))
+        assertEquals(listOf(b), mergeHistory(null, null, listOf(b)))
+        assertNull(mergeHistory(null, null, null))
+        assertEquals(500, mergeHistory(null, (1L..501).map { a.copy(at = it) }, null)?.size)
     }
 
     private fun track(id: String) = OceansLibrarySnapshot.Track(

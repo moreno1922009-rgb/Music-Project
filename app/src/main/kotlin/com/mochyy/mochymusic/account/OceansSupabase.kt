@@ -98,6 +98,15 @@ internal object OceansSupabase {
         }
     }
 
+    suspend fun together(access: String, op: String, args: JsonObject) =
+        sendJson("/rest/v1/rpc/oceans_together", buildJsonObject {
+            put("op", op)
+            put("args", args)
+        }, access).jsonObject
+
+    suspend fun connect(access: String, payload: JsonObject) =
+        sendJson("/rest/v1/rpc/oceans_connect", payload, access)
+
     suspend fun playbackRpc(operation: String, access: String, payload: JsonObject): JsonElement =
         sendJson("/rest/v1/rpc/oceans_playback_$operation", payload, access)
 

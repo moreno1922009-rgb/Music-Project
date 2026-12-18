@@ -75,7 +75,7 @@ class MusicDatabase(
     }
 
     fun oceansLibraryChanges() =
-        delegate.invalidationTracker.createFlow("song", "playlist", "playlist_song_map")
+        delegate.invalidationTracker.createFlow("song", "playlist", "playlist_song_map", "event")
 
     val openHelper: SupportSQLiteOpenHelper
         get() = delegate.openHelper

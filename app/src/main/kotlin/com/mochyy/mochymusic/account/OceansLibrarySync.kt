@@ -28,6 +28,8 @@ internal object OceansLibrarySync {
 
     suspend fun sync(context: Context, database: MusicDatabase, session: OceansSupabase.Session): Result =
         mutex.withLock {
+            val history = context.getSharedPreferences("oceans-history", Context.MODE_PRIVATE)
+                .getBoolean(session.userId, false)
             val owner = AtomicFile(File(context.noBackupFilesDir, "oceans-library-owner"))
             val baseline = AtomicFile(File(context.noBackupFilesDir, "oceans-library-baseline"))
             val userId = withContext(Dispatchers.IO) {
@@ -49,19 +51,20 @@ internal object OceansLibrarySync {
                 if (userId == null) withContext(Dispatchers.IO) { owner.writeText(session.userId) }
 
                 lateinit var local: OceansLibrarySnapshot
-                database.withTransaction { local = librarySnapshot() }
+                database.withTransaction { local = librarySnapshot(history) }
                 val merged = mergeOceansLibrary(previous, local, remote)
                 if (merged == remote || OceansSupabase.saveLibrary(
                         session.access, revision, json.encodeToJsonElement(merged).jsonObject,
                     )
                 ) {
                     database.withTransaction {
-                        val latest = librarySnapshot()
+                        val latest = librarySnapshot(history)
                         val result = if (latest == local) merged else mergeOceansLibrary(local, latest, merged)
                         applySnapshot(result, latest)
+                        if (history) applyHistory(result, latest, previous, remote)
                     }
                     withContext(Dispatchers.IO) {
-                        baseline.writeText(json.encodeToString(OceansLibrarySnapshot.serializer(), merged))
+                        baseline.writeText(json.encodeToString(OceansLibrarySnapshot.serializer(), if (history) merged else merged.copy(history = null)))
                     }
                     return@withLock Result.Saved
                 }
@@ -84,10 +87,17 @@ internal object OceansLibrarySync {
         }
     }
 
-    private fun MusicDatabase.librarySnapshot(): OceansLibrarySnapshot {
+    private fun MusicDatabase.librarySnapshot(history: Boolean): OceansLibrarySnapshot {
         val rows = oceansLibrarySongs()
         val ids = rows.mapTo(HashSet()) { it.song.id }
         return OceansLibrarySnapshot(
+            history = if (!history) null else oceansRecentEvents().map { row ->
+                val song = row.song.song
+                OceansLibrarySnapshot.Listen(OceansLibrarySnapshot.Track(song.id, song.title,
+                    song.duration, song.thumbnailUrl?.https(), song.albumName, false, song.isVideo,
+                    row.song.artists.map { OceansLibrarySnapshot.Artist(it.id, it.name) }),
+                    row.event.timestamp.toInstant(java.time.ZoneOffset.UTC).toEpochMilli(), row.event.playTime)
+            },
             songs = rows.map { row ->
                 val song = row.song
                 OceansLibrarySnapshot.Track(song.id, song.title, song.duration, song.thumbnailUrl?.https(),
@@ -100,6 +110,40 @@ internal object OceansLibrarySync {
                     playlist.thumbnailUrl?.https(), oceansPlaylistEntries(playlist.id).map { it.songId }.filter { it in ids })
             },
         ).normalized()
+    }
+
+    private fun MusicDatabase.applyHistory(
+        next: OceansLibrarySnapshot, local: OceansLibrarySnapshot,
+        previous: OceansLibrarySnapshot?, remote: OceansLibrarySnapshot,
+    ) {
+        val old = previous?.history.orEmpty().mapTo(hashSetOf()) { it.key }
+        val there = remote.history.orEmpty().mapTo(hashSetOf()) { it.key }
+        // Do not delete older plays displaced by the rolling window or a legacy client.
+        if (remote.history != null && remote.history.size < 500 && old.isNotEmpty()) {
+            val removed = local.history.orEmpty().map { it.key }.filter { it in old && it !in there }.toSet()
+            if (removed.isNotEmpty()) oceansRecentEvents().forEach {
+                val at = it.event.timestamp.toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+                if ((it.event.songId to at) in removed) delete(it.event)
+            }
+        }
+        val existing = local.history.orEmpty().mapTo(hashSetOf()) { it.key }
+        for (listen in next.history.orEmpty()) {
+            val song = listen.track
+            if (listen.key in existing || oceansEventExists(song.id, listen.at)) continue
+            val found = getSongByIdBlocking(song.id)
+            if (found?.song?.isLocal == true) continue
+            if (found == null) {
+                insert(SongEntity(id = song.id, title = song.title, duration = song.duration,
+                    thumbnailUrl = song.cover?.https(), albumName = song.album, isVideo = song.video))
+                song.artists.distinctBy { it.id }.forEachIndexed { i, artist ->
+                    insert(ArtistEntity(id = artist.id, name = artist.name))
+                    insert(SongArtistMap(songId = song.id, artistId = artist.id, position = i))
+                }
+            }
+            insert(com.mochyy.mochymusic.db.entities.Event(songId = song.id,
+                timestamp = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(listen.at),
+                    java.time.ZoneOffset.UTC), playTime = listen.played))
+        }
     }
 
     private fun MusicDatabase.applySnapshot(next: OceansLibrarySnapshot, local: OceansLibrarySnapshot) {
