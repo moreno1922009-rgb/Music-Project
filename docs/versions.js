@@ -56,6 +56,7 @@ function mergeBuilds(rows, releases) {
   return combined
 }
 const fallback = android + "\n" + [
+  "| **v1.0.0-B1 · Oceans Prueba Cloud** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/b5f5adead92b7c535e44941454c7391e09f33601/Oceans-Prueba-1.0.0-B1-universal.apk) | Horizonte con Pase, biblioteca en Supabase, mixes y temas por QR. Google requiere una cuenta de prueba autorizada. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/021eaefc0ccb4e0278490480f8547bd0355b5b43) |",
   "| **v0.9.0 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e39a230d869ec9f6719a12e8944836ba20625467/Oceans-Prueba-0.9.0-universal.apk) | Oceans Flow opcional, recomendaciones locales, búsqueda ampliada, sesión privada e intro Perla. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/71791186c5d4ec189f930e76d5b7112b2852975d) |",
   "| **v0.8.0-B5 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e49123779d2fe8789a47ad91130a0542b2105132/Oceans-Prueba-0.8.0-B5-universal.apk) | Intro de llenado, Inicio por bloques, Biblioteca en Portadas o Lista, seis minirreproductores y avisos de actualización. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/9edcc7f13e8387ae0a967c5451cec843eca5dcd8) |",
   "| **v0.8.0-B3.1 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/c12e764dcb996ef95d43339750290b5fc4f3e5b8/Oceans-Prueba-0.8.0-B3.1-universal.apk) | Centro de Personalización adaptable, carrusel 3D, vistas previas de color y letras y clics en estéreo configurables. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/a8e2a5365fcfbed32e937e335f7326ee6a2d06f8) |",
@@ -92,7 +93,9 @@ function renderDownloads() {
   const version = newest.title.split(' ')[0]
   document.querySelector('[data-version]').textContent = version
   document.querySelector('[data-channel]').textContent = trial ? 'Versión de prueba' : 'Última versión'
-  const warning = current.title.startsWith('v0.9.0 ')
+  const warning = current.title.startsWith('v1.0.0-B1 ')
+    ? 'Android 7 o posterior · Beta con Supabase. Google requiere una cuenta de prueba autorizada. Guarda una copia de tu biblioteca antes de instalar.'
+    : current.title.startsWith('v0.9.0 ')
     ? 'Android 7 o posterior · Prueba pública con perfil local. Conserva tu copia de seguridad y cancela si Android pide desinstalar.'
     : current.title.startsWith('v0.8.0-B5 ')
     ? 'Android 7 o posterior · Probada como actualización de Oceans Prueba B3.1 en el emulador.'
