@@ -27,7 +27,7 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
     val liked by remember(db) { db.likedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
     OceanPage("Mi perfil", back = { nav.navigateUp() }, heading = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OceanCover(account.avatarUrl, Modifier.size(80.dp).clip(CircleShape))
+            OceanCover(account.portrait, Modifier.size(80.dp).clip(CircleShape))
             Column(Modifier.weight(1f)) {
                 Text(account.displayName ?: "Invitado", style = MaterialTheme.typography.headlineMedium)
                 Text(account.number?.let { "Pase Oceans #${it.toString().padStart(6, '0')}" } ?: "Cuenta Oceans", color = OceanCyan)
@@ -36,7 +36,8 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
         }
     }) {
         if (account.signedIn) item {
-            OceansPass(account.displayName.orEmpty(), account.number, account.avatarUrl)
+            OceansPass(account.displayName.orEmpty(), account.number, account.portrait)
+            PhotoPicker(account)
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

@@ -128,14 +128,15 @@ internal fun OceansAccount(
                     else -> "Cuenta Oceans"
                 },
                     style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                Text(if (vm.localOnly) "B2 · Perfil local de prueba" else "Tu música, a tu manera.", style = MaterialTheme.typography.bodyMedium,
+                Text(if (vm.localOnly) "Perfil local de prueba" else "Tu música, a tu manera.", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         },
     ) {
         if (vm.signedIn) {
             item {
-                OceansPass(vm.displayName ?: "Tu cuenta", vm.number, vm.avatarUrl)
+                OceansPass(vm.displayName ?: "Tu cuenta", vm.number, vm.portrait)
+                PhotoPicker(vm)
                 if (vm.number == null && !vm.busy) {
                     TextButton(onClick = vm::reloadPass) { Text("Reintentar carga del pase") }
                 }

@@ -1,6 +1,15 @@
 package com.mochyy.mochymusic.ui.oceans
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.font.Font
+import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.account.OceansAccountViewModel
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -25,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun OceansPass(name: String, number: Long?, avatar: String?) {
+internal fun OceansPass(name: String, number: Long?, avatar: Any?) {
     val duration = oceansNavigationMillis()
     val reveal = remember(duration) { Animatable(if (duration == 0) 1f else 0f) }
     LaunchedEffect(reveal) {
@@ -40,7 +49,7 @@ internal fun OceansPass(name: String, number: Long?, avatar: String?) {
                 translationY = (1f - reveal.value) * 22.dp.toPx()
                 rotationX = 24f * (1f - reveal.value)
                 rotationZ = -5f * (1f - reveal.value)
-            }.clip(shape).background(Brush.linearGradient(listOf(OceanDeepInk, OceanCyan, OceanDeepInk)))
+            }.clip(shape).background(Brush.linearGradient(listOf(Color(0xFF061823), Color(0xFF115964), Color(0xFF062439))))
                 .border(1.dp, accent.copy(alpha = .32f), shape),
         ) {
             Canvas(Modifier.matchParentSize()) {
@@ -61,18 +70,53 @@ internal fun OceansPass(name: String, number: Long?, avatar: String?) {
             }
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!avatar.isNullOrBlank()) OceanCover(avatar, Modifier.size(34.dp))
-                    else OceansWaveMark(Modifier.size(34.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Oceans", Modifier.weight(1f), fontFamily = FontFamily.SansSerif, fontSize = 22.sp, color = Color.White)
-                    Text("PASE", style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp, color = accent)
+                    Text("Oceans", Modifier.weight(1f),
+                        fontFamily = remember { FontFamily(Font(R.font.oceans_instrument_serif)) },
+                        fontSize = 34.sp, color = Color.White)
+                    Text("PASE", style = MaterialTheme.typography.labelMedium, letterSpacing = 3.sp, color = accent)
                 }
-                Spacer(Modifier.height(54.dp))
-                Text(name, color = Color.White, fontFamily = FontFamily.SansSerif, fontSize = 23.sp,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(number?.let { "#" + it.toString().padStart(6, '0') } ?: "Número pendiente",
-                    color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 15.sp)
+                Spacer(Modifier.height(24.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = Color.White, fontSize = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(6.dp))
+                        Text(number?.let { "#" + it.toString().padStart(6, '0') } ?: "Número pendiente",
+                            color = accent, fontFamily = FontFamily.Monospace, fontSize = 15.sp)
+                    }
+                    Box(Modifier.size(88.dp).border(1.dp, accent, CircleShape).padding(4.dp)
+                        .clip(CircleShape).background(Color(0xFF0B293C)), contentAlignment = Alignment.Center) {
+                        if (avatar != null) OceanCover(avatar, Modifier.fillMaxSize())
+                        else Text(name.trim().take(1).uppercase(), fontSize = 32.sp, color = accent)
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+internal fun PhotoPicker(account: OceansAccountViewModel) {
+    val owner = account.userId ?: return
+    var pendingOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val requested = pendingOwner
+        pendingOwner = null
+        if (requested != null && uri != null) account.updatePhoto(requested, uri)
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                pendingOwner = owner
+                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }, enabled = !account.busy) {
+                Text(if (account.portrait == null) "Elegir foto de perfil" else "Cambiar foto")
+            }
+            if (account.hasLocalPhoto) TextButton(onClick = { account.updatePhoto(owner, null) },
+                enabled = !account.busy) { Text("Quitar foto") }
+        }
+        Text("Opcional · Solo en este dispositivo", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (account.photoError) Text("No se pudo actualizar la foto. Inténtalo de nuevo.",
+            color = MaterialTheme.colorScheme.error)
     }
 }

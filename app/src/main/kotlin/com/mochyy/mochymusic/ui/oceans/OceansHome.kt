@@ -347,6 +347,24 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                 }
             }
             if (failed && feed == TasteFeed()) item { TextButton(onClick = { refresh++ }) { Text("Reintentar sugerencias") } }
+            if (recommendations.isNotEmpty() && !offline) item(key = "mixes") {
+                val day = java.time.LocalDate.now()
+                val mixes = remember(recommendations, events, day) {
+                    val heard = events.map { it.song.id }.toSet()
+                    val daily = recommendations.take(30).shuffled(kotlin.random.Random(day.toEpochDay())).take(12)
+                    val weekly = recommendations.filterNot { it.id in heard }
+                        .shuffled(kotlin.random.Random(day.with(java.time.DayOfWeek.MONDAY).toEpochDay())).take(15)
+                    listOf("Mix diario" to daily, "Descubrimiento semanal" to weekly)
+                }
+                Column {
+                    OceanSection("Hecho para ti")
+                    for ((name, tracks) in mixes) {
+                        if (tracks.isEmpty()) continue
+                        OceanRow(name, "▶  ${tracks.size} · ${tracks.first().title}", tracks.first().thumbnail, true,
+                            onClick = { player?.playQueue(ListQueue(name, tracks.map { it.toMediaItem() }, 0)) })
+                    }
+                }
+            }
             if (recommendations.size > picks.size) item(key = "suggestions") {
                 OceanHomeShelf("Más para ti", recommendations.drop(picks.size), ::open)
             }

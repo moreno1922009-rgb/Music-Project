@@ -1,6 +1,9 @@
 package com.mochyy.mochymusic.account
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.util.AtomicFile
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
@@ -33,7 +36,12 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         private set
     var displayName by mutableStateOf<String?>(null)
         private set
-    var avatarUrl by mutableStateOf<String?>(null)
+    private val photos = ProfilePhotoStore(File(app.noBackupFilesDir, "oceans-portraits"))
+    private var providerPhoto by mutableStateOf<String?>(null)
+    private var localPhoto by mutableStateOf<Bitmap?>(null)
+    val portrait: Any? get() = localPhoto ?: providerPhoto
+    val hasLocalPhoto: Boolean get() = localPhoto != null
+    var photoError by mutableStateOf(false)
         private set
     var signedIn by mutableStateOf(false)
         private set
@@ -123,7 +131,41 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     val localOnly = !OceansSupabase.configured
     private val identities: OceansIdentityProvider = DeviceIdentityProvider(app)
 
-    private fun openProfile(profile: OceansIdentity) {
+    private suspend fun loadPhoto(owner: String, provider: String? = null) {
+        val image = withContext(Dispatchers.IO) {
+            val file = photos.file(owner)
+            if (file.isFile) BitmapFactory.decodeFile(file.path) else null
+        }
+        providerPhoto = provider
+        localPhoto = image
+        photoError = false
+    }
+
+    fun updatePhoto(owner: String, uri: Uri?) {
+        if (!signedIn || owner != userId) return
+        perform {
+            photoError = false
+            try {
+                localPhoto = withContext(Dispatchers.IO) {
+                    if (uri == null) {
+                        photos.remove(owner)
+                        null
+                    } else {
+                        val portrait = getApplication<Application>().decodePortrait(uri)
+                        photos.replace(owner) { check(portrait.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+                        portrait
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                photoError = true
+            }
+        }
+    }
+
+    private suspend fun openProfile(profile: OceansIdentity) {
+        loadPhoto(profile.id)
         userId = profile.id
         number = profile.pass
         displayName = profile.name
@@ -234,7 +276,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     fun restore() = perform {
         if (localOnly) {
             restoreFailed = true
-            identities.restore()?.let(::openProfile)
+            identities.restore()?.let { openProfile(it) }
             restoreFailed = false
             return@perform
         }
@@ -284,7 +326,9 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         signedIn = false
         userId = null
         displayName = null
-        avatarUrl = null
+        localPhoto = null
+        providerPhoto = null
+        photoError = false
         restoreFailed = false
         number = null
         tasteSyncStatus = null
@@ -306,7 +350,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         session = active
         userId = active.userId
         displayName = active.displayName ?: active.email.substringBefore("@")
-        avatarUrl = active.avatarUrl
+        loadPhoto(active.userId, active.avatarUrl)
         signedIn = true
         restoreFailed = false
         page = Page.SignIn

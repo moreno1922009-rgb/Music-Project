@@ -4,19 +4,19 @@ Usa un proyecto de desarrollo separado de producción. Activa el proveedor Email
 
 Aplica `migrations/202612080001_oceans_pass.sql` una vez en el proyecto de desarrollo. La base asigna un número bigint por cuenta confirmada. La secuencia comienza en 1 en un proyecto vacío, no reutiliza números y puede dejar saltos si se revierte una transacción. La app pide el número mediante `oceans_my_pass()` con la sesión del usuario. La función usa el ID de autenticación y limita la respuesta al usuario conectado. La tabla privada contiene el ID y el número de pase.
 
-Configura `OCEANS_SUPABASE_URL` y `OCEANS_SUPABASE_PUBLISHABLE_KEY` como variables de entorno o propiedades de Gradle. Usa la URL HTTPS de tu proyecto y la clave `sb_publishable_…`. Mantén los tokens de administración, la contraseña de la base, las claves privadas y los datos de usuarios fuera del repositorio y del APK. Sin estas dos variables, la compilación abre como invitado y no muestra la opción de cuenta.
+Configura `OCEANS_SUPABASE_URL` y `OCEANS_SUPABASE_PUBLISHABLE_KEY` como variables de entorno o propiedades de Gradle. Usa la URL HTTPS de tu proyecto y la clave `sb_publishable_…`. Mantén los tokens de administración, la contraseña de la base, las claves privadas y los datos de usuarios fuera del repositorio y del APK. Sin estas dos variables, Horizonte ofrece perfiles y Pase locales. Las funciones de cuenta en la nube se habilitan al configurar ambas variables para la compilación de prueba.
 
 ## Google y retorno a Android
 
-Activa Google en **Authentication → Sign In / Providers → Google**. En el cliente OAuth web de Google Cloud, registra como **URI de redirección autorizada** la que muestra el proveedor en Supabase. Para el proyecto configurado en CI es `https://iluonqvhshjbzqjundlu.supabase.co/auth/v1/callback`.
+Activa Google en **Authentication → Sign In / Providers → Google**. En el cliente OAuth web de Google Cloud, registra como **URI de redirección autorizada** la que muestra el proveedor en Supabase. Para el proyecto de desarrollo de Horizonte (`ffjpprapsjbbcesickea`) es `https://ffjpprapsjbbcesickea.supabase.co/auth/v1/callback`.
 
 En **Authentication → URL Configuration → Redirect URLs**, añade las URLs exactas de las variantes que uses:
 
-| Variante | Retorno de Google |
-| --- | --- |
-| Oceans Prueba | `app.oceans.music.next.fast://auth/callback` |
-| APK con el paquete de la beta | `app.oceans.music.next.debug://auth/callback` |
-| Release sin sufijo | `app.oceans.music.next://auth/callback` |
+| Variante | Retorno de Google | Recuperación |
+| --- | --- | --- |
+| Oceans Prueba | `app.oceans.music.next.fast://auth/callback` | `app.oceans.music.next.fast://auth/recovery` |
+| APK con el paquete de la beta | `app.oceans.music.next.debug://auth/callback` | `app.oceans.music.next.debug://auth/recovery` |
+| Release sin sufijo | `app.oceans.music.next://auth/callback` | `app.oceans.music.next://auth/recovery` |
 
 Establece **Site URL** en la URL HTTPS real del proyecto web. Si falta el retorno exacto en **Redirect URLs**, Supabase puede sustituirlo por **Site URL**, incluido `http://localhost:3000` si todavía es el valor de desarrollo. Android envía el retorno correspondiente a su package ID y canjea el código con PKCE en el mismo dispositivo.
 

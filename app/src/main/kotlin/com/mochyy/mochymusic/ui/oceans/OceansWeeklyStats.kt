@@ -121,26 +121,39 @@ internal fun OceansWeeklyStats(nav: NavController) {
             }
         }
     }
-    val weeks = remember(events, imported, monday) {
+    var monthly by remember { mutableStateOf(false) }
+    val start = if (monthly) today.withDayOfMonth(1) else monday
+    fun periodLabel(date: LocalDate) = if (monthly) date.format(
+        java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("es"))
+    ) else label(date)
+    val weeks = remember(events, imported, start, monthly) {
         val local = events.map { e -> Listen(e.event.timestamp.toLocalDate(), e.event.playTime.coerceAtLeast(0), e.song.title,
             e.song.artists.firstOrNull()?.name.orEmpty(), e.song.thumbnailUrl, e.song.id) }
         val external = imported.mapNotNull { e ->
             val date = parseTime(e.time)?.atZone(ZoneId.systemDefault())?.toLocalDate() ?: return@mapNotNull null
             Listen(date, e.ms, e.title, e.artist, null, null)
         }
-        val groups = (local + external).filter { it.ms > 0 }.groupBy { weekStart(it.day) }
-        listOf(weekStats(monday, groups[monday].orEmpty())) + groups.keys.filter { it.isBefore(monday) }.sortedDescending().take(5).map { weekStats(it, groups.getValue(it)) }
+        val groups = (local + external).filter { it.ms > 0 }.groupBy { if (monthly) it.day.withDayOfMonth(1) else weekStart(it.day) }
+        listOf(weekStats(start, groups[start].orEmpty())) + groups.keys.filter { it.isBefore(start) }.sortedDescending().take(5).map { weekStats(it, groups.getValue(it)) }
     }
-    var selected by remember { mutableStateOf<LocalDate?>(null) }
+    var selected by remember(monthly) { mutableStateOf<LocalDate?>(null) }
     val active = weeks.firstOrNull { it.start == selected } ?: weeks.first()
     OceanPage("Estadísticas de reproducción", back = { nav.navigateUp() }) {
         item {
-            OceanSection(if (active.start == monday) "Esta semana" else "Resumen semanal")
-            Text(label(active.start), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { monthly = !monthly }) {
+                Text(if (monthly) "Ver semanas" else "Ver resumen mensual")
+            }
+            OceanSection(if (monthly) "Resumen mensual" else if (active.start == monday) "Esta semana" else "Resumen semanal")
+            Text(periodLabel(active.start), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Surface(shape = RoundedCornerShape(20.dp), color = OceanPanel, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp)) {
                     Text("Minutos escuchados")
-                    Text((active.ms / 60000L).toString(), style = MaterialTheme.typography.displayLarge, color = OceanCyan)
+                    val minutes = remember { androidx.compose.animation.core.Animatable(0f) }
+                    val duration = oceansNavigationMillis()
+                    LaunchedEffect(active.ms, duration) {
+                        minutes.animateTo((active.ms / 60000L).toFloat(), androidx.compose.animation.core.tween(duration * 2))
+                    }
+                    Text(minutes.value.toInt().toString(), style = MaterialTheme.typography.displayLarge, color = OceanCyan)
                     Text("Oceans + historial importado", style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -157,11 +170,11 @@ internal fun OceansWeeklyStats(nav: NavController) {
             if (song == null) OceanRow("Aún no hay canciones")
             else OceanRow(song.name, "${song.artist} · ${song.plays} reproducciones", song.art, true)
         }
-        if (active.start != monday) item { TextButton(onClick = { selected = null }) { Text("Volver a esta semana") } }
-        if (weeks.size > 1) item { OceanSection("Semanas anteriores") }
+        if (active.start != start) item { TextButton(onClick = { selected = null }) { Text(if (monthly) "Volver a este mes" else "Volver a esta semana") } }
+        if (weeks.size > 1) item { OceanSection(if (monthly) "Meses anteriores" else "Semanas anteriores") }
         weeks.drop(1).forEach { week ->
             item(key = week.start.toString()) {
-                OceanRow(label(week.start), week.topSong?.let { "${it.name} · ${it.plays} reproducciones" } ?: "Sin escuchas", week.topSong?.art, true,
+                OceanRow(periodLabel(week.start), week.topSong?.let { "${it.name} · ${it.plays} reproducciones" } ?: "Sin escuchas", week.topSong?.art, true,
                     onClick = { selected = week.start })
             }
         }
@@ -171,7 +184,7 @@ internal fun OceansWeeklyStats(nav: NavController) {
             Text("Selecciona los JSON del historial exportado de Spotify.", style = MaterialTheme.typography.bodyMedium)
             Button(onClick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !busy) { Text(if (busy) "Importando..." else "Importar archivos JSON") }
             status?.let { Text(it) }
-            Text("Historial local · Semana de lunes a domingo", style = MaterialTheme.typography.bodySmall)
+            Text(if (monthly) "Historial local · Mes natural" else "Historial local · Semana de lunes a domingo", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

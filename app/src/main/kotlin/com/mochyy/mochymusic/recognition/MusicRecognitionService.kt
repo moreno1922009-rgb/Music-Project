@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.nio.ByteOrder
@@ -86,6 +87,7 @@ object MusicRecognitionService {
 
             val sampleDurationMs = (resampledAudio.data.size / 2) * 1000L / VibraSignature.REQUIRED_SAMPLE_RATE
 
+            ensureActive()
             val result = Shazam.recognize(signature, sampleDurationMs)
 
             result.fold(
@@ -103,6 +105,9 @@ object MusicRecognitionService {
             )
 
             _recognitionStatus.value
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            reset()
+            throw cancelled
         } catch (e: Exception) {
             _recognitionStatus.value = RecognitionStatus.Error(e.message ?: "Recognition failed")
             _recognitionStatus.value

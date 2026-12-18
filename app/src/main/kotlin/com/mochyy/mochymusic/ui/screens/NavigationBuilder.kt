@@ -376,7 +376,7 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(Screens.Settings.route) {
-        OceansSettings(navController)
+        OceansSettings(navController, androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner))
     }
 
     composable("stats") {
@@ -391,7 +391,7 @@ fun NavGraphBuilder.navigationBuilder(
         com.mochyy.mochymusic.ui.screens.settings.PlaybackDiagnosticsScreen(navController = navController)
     }
 
-    composable(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) { OceansSettings(navController) }
+    composable(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) { OceansSettings(navController, androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = activity as androidx.lifecycle.ViewModelStoreOwner)) }
     composable(OceansAppearanceRoute) { OceansAppearance(navController) }
     composable(OceansUpdatesRoute) { OceansUpdates(navController) }
     composable(OceansPersonalizationRoute) { OceansPersonalization(navController) }

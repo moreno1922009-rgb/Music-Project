@@ -166,7 +166,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
 @Composable
 internal fun OceansAvatar(account: OceansAccountViewModel, onClick: () -> Unit) {
     FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        if (account.avatarUrl != null) AsyncImage(account.avatarUrl, "Perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop,
+        if (account.portrait != null) AsyncImage(account.portrait, "Perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop,
             error = androidx.compose.ui.res.painterResource(com.mochyy.mochymusic.R.drawable.person))
         else Icon(androidx.compose.ui.res.painterResource(com.mochyy.mochymusic.R.drawable.person), "Perfil", tint = OceanCyan)
     }

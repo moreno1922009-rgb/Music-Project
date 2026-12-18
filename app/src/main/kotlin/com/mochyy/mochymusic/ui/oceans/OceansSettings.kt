@@ -43,7 +43,7 @@ internal const val OceansAboutRoute = "oceans_about"
 internal const val OceansPersonalizationRoute = "oceans_personalization"
 
 @Composable
-internal fun OceansSettings(nav: NavController) {
+internal fun OceansSettings(nav: NavController, account: com.mochyy.mochymusic.account.OceansAccountViewModel) {
     val (connectionSound, setConnectionSound) = rememberPreference(OceansConnectionSoundKey, true)
     OceanPage("Ajustes", heading = {
         OceanHeading("Ajustes", "Oceans · ${BuildConfig.VERSION_NAME}") { OceansWaveMark(Modifier.size(38.dp)) }
@@ -52,8 +52,12 @@ internal fun OceansSettings(nav: NavController) {
             Surface(
                 modifier = Modifier.fillMaxWidth(), color = OceanCyan, shape = RoundedCornerShape(26.dp)) {
                 Column(Modifier.padding(20.dp)) {
-                    Text("Cuenta y Pase Oceans", style = MaterialTheme.typography.titleLarge)
-                    Text("Perfil local de prueba · Google o correo", style = MaterialTheme.typography.bodyMedium)
+                    if (account.signedIn) {
+                        OceansPass(account.displayName.orEmpty(), account.number, account.portrait)
+                    } else {
+                        Text("Cuenta y Pase Oceans", style = MaterialTheme.typography.titleLarge)
+                        Text("Perfil local de prueba · Google o correo", style = MaterialTheme.typography.bodyMedium)
+                    }
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = { nav.navigate(OceansAccountRoute) }, colors = ButtonDefaults.buttonColors(
                         containerColor = OceanNavy, contentColor = OceanCyan)) { Text("Abrir mi cuenta") }
