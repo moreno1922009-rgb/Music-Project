@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -71,30 +72,39 @@ private fun PassCard(account: OceansAccountViewModel, design: PassDesign) {
     val accent = design.theme.accent
     val serif = remember { FontFamily(Font(R.font.oceans_instrument_serif)) }
     val border = Brush.linearGradient(listOf(accent, accent.copy(.28f), accent.copy(.92f)))
-    Row(Modifier.widthIn(max = 440.dp).fillMaxWidth().graphicsLayer {
+    BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth().graphicsLayer {
         alpha = reveal.value
         translationY = (1f - reveal.value) * 22.dp.toPx()
         rotationX = 24f * (1f - reveal.value)
         rotationZ = -5f * (1f - reveal.value)
-    }.clip(shape).passArt(design.theme).border(1.dp, border, shape)
-        .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text("Oceans", fontFamily = serif, fontSize = 38.sp, fontStyle = FontStyle.Italic,
-                maxLines = 1, color = Color(0xFFFFF9EF))
-            Spacer(Modifier.height(22.dp))
+    }.clip(shape).passArt(design.theme).border(1.dp, border, shape)) {
+        val compact = maxWidth < 300.dp || LocalDensity.current.fontScale > 1.25f
+        val identity: @Composable () -> Unit = {
+            Text("Oceans", fontFamily = serif, fontSize = if (compact) 31.sp else 38.sp,
+                fontStyle = FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xFFFFF9EF))
+            Spacer(Modifier.height(if (compact) 8.dp else 22.dp))
             Text(account.displayName.orEmpty().ifBlank { "Mi perfil" }, color = Color.White, fontFamily = serif,
                 fontSize = 29.sp, lineHeight = 31.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(account.number?.let { "#" + it.toString().padStart(6, '0') } ?: "Número pendiente",
                 color = accent, fontFamily = FontFamily.Monospace, fontSize = 14.sp, letterSpacing = 1.4.sp)
-            Spacer(Modifier.height(14.dp))
         }
-        Column(Modifier.fillMaxWidth(.36f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("PASE", Modifier.align(Alignment.End), style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 3.sp, color = accent)
+        val portrait: @Composable () -> Unit = {
+            Text("PASE", style = MaterialTheme.typography.labelSmall, letterSpacing = 3.sp, color = accent)
             Spacer(Modifier.height(5.dp))
-            PassPortrait(account, design, Modifier.fillMaxWidth().aspectRatio(1f), large = true)
-            Spacer(Modifier.height(18.dp))
+            PassPortrait(account, design, Modifier.widthIn(max = 132.dp).fillMaxWidth().aspectRatio(1f), large = true)
+        }
+        if (compact) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                portrait()
+                Spacer(Modifier.height(8.dp))
+                identity()
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f).padding(bottom = 14.dp)) { identity() }
+                Column(Modifier.fillMaxWidth(.36f).padding(bottom = 18.dp), horizontalAlignment = Alignment.End) { portrait() }
+            }
         }
     }
 }
@@ -148,7 +158,7 @@ private fun DesignPicker(design: PassDesign, change: (PassDesign) -> Unit, cance
         }
         Text("El estilo también se usa en tus tarjetas de Together. La foto se queda en este dispositivo.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(cancel) { Text("Cancelar") }
             Button(save) { Text("Guardar diseño") }
         }

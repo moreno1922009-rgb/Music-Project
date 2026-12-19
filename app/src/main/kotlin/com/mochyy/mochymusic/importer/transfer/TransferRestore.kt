@@ -45,7 +45,12 @@ object TransferRestore {
             return
         }
         runCatching { swapIn(app, staging, JSONObject(ready.readText())) }
-            .onFailure { Log.e(Tag, "Couldn't finish the import", it) }
+            .onFailure { error ->
+                Log.e(Tag, "Couldn't finish the import", error)
+                runCatching {
+                    File(app.noBackupFilesDir, NoteName).writeText(JSONObject().put("failed", true).toString())
+                }
+            }
         staging.deleteRecursively()
     }
 
@@ -65,11 +70,12 @@ object TransferRestore {
         val note = runCatching { JSONObject(file.readText()) }.getOrNull()
         file.delete()
         note ?: return null
+        if (note.optBoolean("failed")) return "La restauración no terminó. Revisa el espacio disponible y conserva el ZIP."
         val missing = note.optInt("missingLocal")
         return if (missing > 0) {
-            "Welcome back! Your library is here, but $missing local ${if (missing == 1) "song wasn't" else "songs weren't"} found on this phone."
+            "Biblioteca restaurada. Archivos de música que faltan en este equipo: $missing."
         } else {
-            "Welcome back! Your whole library is here."
+            "Biblioteca restaurada correctamente."
         }
     }
 

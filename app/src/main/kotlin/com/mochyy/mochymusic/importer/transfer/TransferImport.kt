@@ -333,6 +333,7 @@ class TransferImporter @Inject constructor(
         if (!file.exists()) return
         val json = JSONObject(file.readText())
         TransferArchive.LoginKeys.forEach { json.remove(it) }
+        json.keys().asSequence().filter(::isAccountSetting).toList().forEach { json.remove(it) }
         file.writeText(TransferArchive.mapStrings(json, mover::move).toString())
     }
 

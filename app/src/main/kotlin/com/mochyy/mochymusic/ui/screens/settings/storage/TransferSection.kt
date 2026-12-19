@@ -85,6 +85,8 @@ internal fun TransferSection(viewModel: TransferViewModel = hiltViewModel()) {
         style = storageText(17f, FontWeight.SemiBold),
         modifier = Modifier.padding(horizontal = 2.dp),
     )
+    Text("El ZIP contiene tu biblioteca e historial. Guárdalo en un lugar privado. Las fotos, los gustos y el diseño de cada cuenta se quedan en el dispositivo.",
+        style = storageText(14f, FontWeight.Normal), modifier = Modifier.padding(top = 6.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 14.dp)) {
         StorageActionButton(
             label = stringResource(R.string.storage_export_user_data),

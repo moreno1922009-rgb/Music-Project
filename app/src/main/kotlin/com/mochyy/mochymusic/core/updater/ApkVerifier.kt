@@ -139,7 +139,7 @@ object ApkVerifier {
      * Verifies [apk] lives inside private [updatesDir], matches this app's packageName, and is
      * signed by the exact same signing certificate(s) as the currently installed app.
      */
-    fun verifyUpdateApk(context: Context, apk: File): Boolean {
+    fun verifyUpdateApk(context: Context, apk: File, expectedVersion: String? = null): Boolean {
         if (!apk.isFile || apk.length() <= 0L || apk.length() > MaxApkBytes) {
             Timber.w("Update APK missing or invalid size")
             return false
@@ -164,6 +164,12 @@ object ApkVerifier {
         }
         if (archiveInfo.packageName != context.packageName) {
             Timber.w("Update APK packageName mismatch: ${archiveInfo.packageName}")
+            return false
+        }
+        if (context.packageName.startsWith("app.oceans.") && expectedVersion != null &&
+            !matchesOceansRelease(expectedVersion, archiveInfo.versionName)
+        ) {
+            Timber.w("Oceans update APK does not match the selected release")
             return false
         }
         if (context.packageName.startsWith("app.oceans.") &&

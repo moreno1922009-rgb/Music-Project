@@ -27,6 +27,14 @@ class OceanMixTest {
         assertEquals(pool.map { it.track }.toSet(), oceanMix(pool, true).map { it.track }.toSet())
     }
 
+    @Test fun separatesRepeatArtistsWithoutDroppingTracks() {
+        val tracks = listOf("A", "B", "A", "C", "B", "D", "A")
+            .mapIndexed { i, artist -> MixCandidate(i, 0, artist, 10 - i, "") }
+        val mix = oceanMix(tracks, false)
+        assertEquals(listOf("A", "B", "C", "D"), mix.take(4).map { it.artist })
+        assertEquals(tracks.map { it.track }, mix.map { it.track }.sorted())
+    }
+
     @Test fun searchCanShowFortyFromFirstLetter() {
         val items = (1..100).map { "Luna $it" }
         assertEquals(items.take(40), OceanSearchIndex(items.asSequence()) { it }.matches("l", 40))

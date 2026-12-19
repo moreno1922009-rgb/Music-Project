@@ -2,6 +2,16 @@
 
 Esta hoja de ruta recoge lo acordado para Android y el estado conocido de Oceans Prueba 1.0.0 B1.
 
+## Compilación de Android en la rama `1.0.0`
+
+Cada desarrollador puede guardar `OCEANS_SUPABASE_URL` y `OCEANS_SUPABASE_PUBLISHABLE_KEY` en su propio `local.properties`, excluido de Git. Usa la URL HTTPS y la clave publicable del mismo proyecto. No hace falta compartir contraseñas ni claves de administración.
+
+Gradle elige la primera fuente que contenga alguna de las dos variables y exige el par completo. El orden es entorno, propiedades de Gradle y archivo local.
+
+- `./gradlew :app:verifyOceansDistribution` comprueba la presencia y el formato de ambos valores sin contactar al servidor.
+- Fast y Release ejecutan esta comprobación antes de empaquetar. Para una prueba local intencionada sin estas variables, usa Debug o añade `-Poceans.allowLocalPackage=true` a la compilación.
+- Antes de publicar, confirma el acceso real en el APK instalado y prueba la actualización sobre el paquete anterior con la misma firma. El control de configuración no comprueba esos dos pasos.
+
 ## 1. Oceans Cloud
 
 - Acceso real con Google y correo más contraseña desde Supabase.

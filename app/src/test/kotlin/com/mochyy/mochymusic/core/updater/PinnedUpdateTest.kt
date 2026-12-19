@@ -18,6 +18,16 @@ class PinnedUpdateTest {
         assertNull(pinnedUpdate(body.replace("universal", "x86"), "1.0.0-B1", "arm64", pkg))
     }
 
+    @Test fun verifiesTheSelectedReleaseIncludingBetaNumbers() {
+        assertTrue(matchesOceansRelease("1.0.0-B2", "1.0.0-B2"))
+        assertTrue(matchesOceansRelease("1.0.0", "v1.0.0"))
+        assertFalse(matchesOceansRelease("1.0.0-B2", "1.0.0-B2.1"))
+        assertFalse(matchesOceansRelease("1.0.0", "1.0.0-B2"))
+        assertFalse(matchesOceansRelease("1.0.0-B2", "1.0.0"))
+        assertFalse(matchesOceansRelease("1.0.0", null))
+        assertFalse(matchesOceansRelease("invalid", "invalid"))
+    }
+
     @Test fun rejectsMutableReferencesAndUnexpectedDestinations() {
         for (bad in listOf(url.replace(sha, "main"), url.replace("Music-Project", "another"),
             url.replace("https:", "http:"), "$url?x=y", "$url#fragment", url.replace(".com/", ".com:8443/"),

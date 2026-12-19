@@ -8,12 +8,17 @@ internal fun <T> oceanMix(candidates: List<MixCandidate<T>>, explore: Boolean): 
         else listOf(0,1,0,2,1,0,3,0,1,0,2,0,1,0,3,1,0,2,1,0)
     val pools = List(4) { group -> candidates.filter { it.group == group }.sortedByDescending { it.score }.toMutableList() }
     val result = mutableListOf<MixCandidate<T>>()
+    val recentArtists = ArrayDeque<String>()
     repeat(minOf(80, candidates.size)) { slot ->
         val preferred = pools[cycle[slot % cycle.size]]
         val pool = if (preferred.isNotEmpty()) preferred else pools.filter { it.isNotEmpty() }.maxBy { it.first().score }
-        val previous = result.lastOrNull()?.artist
-        val next = pool.indexOfFirst { it.artist != previous }.coerceAtLeast(0)
-        result += pool.removeAt(next)
+        // Keep the quota for each source. Relax the spacing when a pool has few artists.
+        val fresh = pool.indexOfFirst { it.artist !in recentArtists }
+        val next = if (fresh >= 0) fresh else pool.indexOfFirst { it.artist != recentArtists.lastOrNull() }.coerceAtLeast(0)
+        val chosen = pool.removeAt(next)
+        result += chosen
+        recentArtists.addLast(chosen.artist)
+        if (recentArtists.size > 3) recentArtists.removeFirst()
     }
     return result
 }

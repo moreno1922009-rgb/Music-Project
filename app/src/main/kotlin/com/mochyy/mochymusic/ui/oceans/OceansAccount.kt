@@ -100,6 +100,7 @@ internal fun OceansAccount(
     }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember(vm.page, vm.signedIn) { mutableStateOf("") }
+    var repeatPassword by remember(vm.page, vm.signedIn) { mutableStateOf("") }
     var passwordVisible by remember(vm.page, vm.signedIn) { mutableStateOf(false) }
     var code by remember(vm.page) { mutableStateOf("") }
     val title = when (vm.page) {
@@ -224,6 +225,15 @@ internal fun OceansAccount(
                                         Text(if (passwordVisible) "Ocultar" else "Ver", style = MaterialTheme.typography.labelMedium)
                                     }
                                 })
+                            if (vm.page == Page.Reset) {
+                                val mismatch = repeatPassword.isNotEmpty() && password != repeatPassword
+                                OutlinedTextField(repeatPassword, { repeatPassword = it }, Modifier.fillMaxWidth(),
+                                    enabled = !vm.busy, label = { Text("Repite la contraseña nueva") },
+                                    singleLine = true, shape = fieldShape, isError = mismatch,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation())
+                                if (mismatch) Text("Las contraseñas no coinciden.", color = MaterialTheme.colorScheme.error)
+                            }
                             if (!vm.localOnly && vm.page == Page.SignIn) {
                                 TextButton(onClick = { vm.show(Page.Recover) }, enabled = !vm.busy,
                                     modifier = Modifier.align(Alignment.End)) { Text("Olvidé mi contraseña") }
@@ -236,7 +246,8 @@ internal fun OceansAccount(
                                 shape = buttonShape,
                                 colors = ButtonDefaults.buttonColors(containerColor = OceanCyan, contentColor = OceanNavy),
                                 enabled = !vm.busy && (!withEmail || validEmail) && (!withCode || code.length >= 6) &&
-                                    (!withPassword || password.length >= minPassword),
+                                    (!withPassword || password.length >= minPassword) &&
+                                    (vm.page != Page.Reset || repeatPassword == password),
                             ) { Text(title, style = MaterialTheme.typography.titleSmall) }
                             if (vm.page == Page.SignIn) {
                                 HorizontalDivider(color = OceanCyan.copy(alpha = 0.15f))
@@ -252,7 +263,9 @@ internal fun OceansAccount(
                                     TextButton(onClick = { vm.show(Page.SignIn) }, enabled = !vm.busy) { Text("Ya confirmé mi correo") }
                                     TextButton(onClick = { vm.resend(email) }, enabled = !vm.busy && validEmail) { Text("Reenviar confirmación") }
                                 }
-                                if (vm.page == Page.AwaitRecovery) TextButton(onClick = { vm.show(Page.Recover) },
+                                if (vm.page == Page.AwaitRecovery) Text(
+                                    "Abre el enlace más reciente en este teléfono. Si no llega, revisa la carpeta de correo no deseado.")
+                                if (vm.page == Page.AwaitRecovery || vm.page == Page.Reset) TextButton(onClick = { vm.show(Page.Recover) },
                                     enabled = !vm.busy) { Text("Pedir un enlace nuevo") }
                                 if (vm.page != Page.Confirm) TextButton(onClick = { vm.show(Page.SignIn) },
                                     enabled = !vm.busy) { Text("Volver a iniciar sesión") }

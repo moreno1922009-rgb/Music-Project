@@ -57,9 +57,19 @@ internal class RadioCatalog(
         .filter { (artist, styles) -> artist.isNotEmpty() && styles.size >= 2 }
         .mapValues { (_, styles) -> styles.distinct().singleOrNull() }
 
+    private data class Track(val id: String, val title: String, val album: String?, val artist: String)
+    // Both queue filtering and ranking inspect the same songs, especially the radio seed.
+    private val recent = object : LinkedHashMap<Track, RadioStyle?>(128, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Track, RadioStyle?>?) = size > 128
+    }
+
     fun style(id: String, title: String, album: String?, artist: String): RadioStyle? {
+        val key = Track(id, title, album, artist)
+        synchronized(recent) { if (recent.containsKey(key)) return recent[key] }
         val name = artist.substringBefore(',').normalized()
-        return labelStyle(title) ?: album?.let(::labelStyle) ?: byId[id] ?: byArtist[name] ?: artistHints[name]
+        val result = labelStyle(title) ?: album?.let(::labelStyle) ?: byId[id] ?: byArtist[name] ?: artistHints[name]
+        synchronized(recent) { recent[key] = result }
+        return result
     }
 
     companion object {

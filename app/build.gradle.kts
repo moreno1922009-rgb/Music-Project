@@ -20,6 +20,43 @@ plugins {
     alias(libs.plugins.protobufPlugin)
 }
 
+// Take both values from one source. A partial CI configuration must not borrow a developer's key.
+val urlKey = "OCEANS_SUPABASE_URL"
+val publicKey = "OCEANS_SUPABASE_PUBLISHABLE_KEY"
+val (rawUrl, rawKey) = listOf(
+    providers.environmentVariable(urlKey).orNull to providers.environmentVariable(publicKey).orNull,
+    providers.gradleProperty(urlKey).orNull to providers.gradleProperty(publicKey).orNull,
+    localProperties.getProperty(urlKey) to localProperties.getProperty(publicKey),
+).firstOrNull { (url, key) -> url != null || key != null } ?: (null to null)
+val oceansSupabaseUrl = rawUrl.orEmpty().trim().trimEnd('/')
+val oceansSupabaseKey = rawKey.orEmpty().trim()
+val cloudConfigured = oceansSupabaseUrl.isNotBlank() && oceansSupabaseKey.isNotBlank()
+require(
+    (oceansSupabaseUrl.isEmpty() && oceansSupabaseKey.isEmpty()) ||
+        (oceansSupabaseUrl.matches(Regex("https://[a-z0-9]+[.]supabase[.]co")) &&
+            oceansSupabaseKey.matches(Regex("sb_publishable_[A-Za-z0-9_-]+")))
+) { "Configura juntos OCEANS_SUPABASE_URL y OCEANS_SUPABASE_PUBLISHABLE_KEY en la misma fuente." }
+
+val allowLocalPackage = providers.gradleProperty("oceans.allowLocalPackage").orNull == "true"
+val verifyOceansDistribution = tasks.register("verifyOceansDistribution") {
+    group = "verification"
+    val configured = cloudConfigured
+    val local = allowLocalPackage
+    doLast {
+        check(configured || local) {
+            "Falta la configuración de Oceans Cloud para Fast o Release. Define OCEANS_SUPABASE_URL y " +
+                "OCEANS_SUPABASE_PUBLISHABLE_KEY en local.properties, Gradle o el entorno. " +
+                "Para una prueba sin conexión usa Debug o indica -Poceans.allowLocalPackage=true."
+        }
+        if (!configured) logger.warn("Oceans se empaquetará en modo local por petición explícita.")
+    }
+}
+tasks.configureEach {
+    if (name.matches(Regex("(package|assemble|bundle|sign).*?(Fast|Release)(Bundle)?"))) {
+        dependsOn(verifyOceansDistribution)
+    }
+}
+
 extensions.configure<ApplicationExtension> {
     namespace = "com.mochyy.mochymusic"
     compileSdk = 37
@@ -35,16 +72,6 @@ extensions.configure<ApplicationExtension> {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
 
-        // The public developer build uses local profiles unless explicitly configured for testing.
-        val oceansSupabaseUrl = providers.environmentVariable("OCEANS_SUPABASE_URL")
-            .orElse(providers.gradleProperty("OCEANS_SUPABASE_URL")).orNull.orEmpty().trim().trimEnd('/')
-        val oceansSupabaseKey = providers.environmentVariable("OCEANS_SUPABASE_PUBLISHABLE_KEY")
-            .orElse(providers.gradleProperty("OCEANS_SUPABASE_PUBLISHABLE_KEY")).orNull.orEmpty().trim()
-        require(
-            (oceansSupabaseUrl.isEmpty() && oceansSupabaseKey.isEmpty()) ||
-                (oceansSupabaseUrl.matches(Regex("https://[a-z0-9]+[.]supabase[.]co")) &&
-                    oceansSupabaseKey.matches(Regex("sb_publishable_[A-Za-z0-9_-]+")))
-        ) { "Provide both the HTTPS Supabase project URL and its public publishable key, or leave both blank." }
         buildConfigField("String", "OCEANS_SUPABASE_URL", "\"$oceansSupabaseUrl\"")
         buildConfigField("String", "OCEANS_SUPABASE_PUBLISHABLE_KEY", "\"$oceansSupabaseKey\"")
 

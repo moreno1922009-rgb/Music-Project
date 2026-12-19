@@ -98,6 +98,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
     var refresh by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var handledRefresh by remember { mutableIntStateOf(0) }
     val feed = if (tasteState.owner == account.userId) tasteState.feed else TasteFeed()
     val seeds = remember(taste, favoriteIds, top) {
         (taste.artists.map { it.id } + favoriteIds).ifEmpty {
@@ -116,8 +117,10 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             tasteState.requestKey = null
         }
         if (prefs == null || offline) return@LaunchedEffect
-        if (refresh == 0 && tasteState.requestKey == requestKey &&
+        val manualRefresh = refresh != handledRefresh
+        if (!manualRefresh && tasteState.requestKey == requestKey &&
             android.os.SystemClock.elapsedRealtime() - tasteState.loadedAt < 15 * 60_000L) return@LaunchedEffect
+        handledRefresh = refresh
         loading = true
         failed = false
         try {
@@ -229,6 +232,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                 for (artist in song.artists) affinity[artist.name] = (affinity[artist.name] ?: 0) + points
             }
             val skips = runCatching { org.json.JSONObject(skipJson ?: "{}") }.getOrDefault(org.json.JSONObject())
+            val recentIds = events.take(12).mapTo(hashSetOf()) { it.song.id }
             val charts = feed.popular.map { it.id }.toSet()
             val related = (feed.genres.map { it.id } + discovery.orEmpty().map { it.recommendation.id }).toSet()
             val favorites = preferred.map { it.second }.toSet()
@@ -258,7 +262,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                     else -> "Una propuesta para descubrir artistas."
                 }
                 val preference = (if (selected) 8 else 0) + (if (item.id in fromGenres) 6 else 0)
-                MixCandidate(item, group, artist, score.coerceAtMost(25) + preference +
+                MixCandidate(item, group, artist, score.coerceAtMost(25) + preference - (if (item.id in recentIds) 12 else 0) +
                     (if (localSong?.liked == true) 12 else if (localSong?.inLibrary != null) 6 else 0) - skipped * 10, reason)
             }, exploring && flowMode)
         }
@@ -299,7 +303,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
     val picks = if (offline) emptyList() else recommendations.take((recommendations.size / 3).coerceIn(1, 5))
     val forYou = recommendations.drop(picks.size).take(18)
     val remaining = recommendations.drop(picks.size + forYou.size)
-    val genreIds = feed.genres.map { it.id }.toSet()
+    val genreIds = remember(feed.genres) { feed.genres.mapTo(hashSetOf()) { it.id } }
     val byGenre = remaining.filter { it.id in genreIds }.take(18)
     val moreTracks = remaining.filterNot { it.id in genreIds }.take(18)
     OceanPage("", state = homeState, heading = {

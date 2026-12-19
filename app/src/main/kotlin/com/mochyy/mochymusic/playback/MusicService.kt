@@ -2690,7 +2690,14 @@ class MusicService :
         val rawInfinite = loadInfiniteQueueItems()
             .filterExplicit(hideExplicit)
         val infiniteItems = rawInfinite.filterVideoSongs(hideVideos).ifEmpty { rawInfinite }
-        return infiniteItems.takeIf { it.isNotEmpty() }?.let { rankOceansRadio(it, player.currentMediaItem) to true }
+        return infiniteItems.takeIf { it.isNotEmpty() }?.let { rankOceansRadio(it, infiniteRadioReference()) to true }
+    }
+
+    // An unclassified track should not erase the style of a station as autoplay loads more songs.
+    private fun infiniteRadioReference(): MediaItem? {
+        val current = player.currentMediaItem
+        val station = (currentQueue as? YouTubeQueue)?.radioAnchor
+        return if (current?.radioStyle() == null) station ?: current else current
     }
 
     private suspend fun loadInfiniteQueueItems(): List<MediaItem> {
@@ -2700,7 +2707,7 @@ class MusicService :
         for (i in 0 until player.mediaItemCount) queued += player.getMediaItemAt(i).mediaId
         // the songs you said not to recommend again never get lined up
         val hidden = NotRecommended.songs
-        val reference = player.currentMediaItem
+        val reference = infiniteRadioReference()
         fun List<MediaItem>.fresh() = filter {
             it.mediaId !in queued && it.mediaId !in hidden && it.allowedInOceansRadio(reference)
         }

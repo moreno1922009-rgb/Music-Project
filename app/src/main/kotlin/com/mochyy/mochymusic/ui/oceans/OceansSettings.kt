@@ -82,7 +82,7 @@ internal fun OceansSettings(nav: NavController, account: com.mochyy.mochymusic.a
         item(key = "library") {
             OceansSettingsGroup("Biblioteca y aplicación") {
                 OceansSettingsLink(R.drawable.sync, "Importar y sincronizar", "Trae y actualiza tus listas") { nav.navigate(ImportSyncRoute) }
-                OceansSettingsLink(R.drawable.storage, "Almacenamiento", "Caché, descargas y archivos") {
+                OceansSettingsLink(R.drawable.storage, "Copias y almacenamiento", "Exporta o restaura tu biblioteca y gestiona las descargas") {
                     nav.navigate(com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute)
                 }
                 OceansSettingsLink(R.drawable.refresh, "Actualizaciones", "Betas públicas y versiones estables") {
@@ -270,6 +270,10 @@ internal fun OceansUpdates(nav: NavController) {
         item {
             OceanRow("Versión instalada", BuildConfig.VERSION_NAME)
             Text("Oceans consulta betas públicas y versiones estables.")
+            OceanRow("Hacer una copia antes de actualizar", "Guarda tu biblioteca en un ZIP",
+                icon = R.drawable.backup, onClick = {
+                    nav.navigate(com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute)
+                })
             Button(enabled = !checking, onClick = {
                 checking = true
                 scope.launch {

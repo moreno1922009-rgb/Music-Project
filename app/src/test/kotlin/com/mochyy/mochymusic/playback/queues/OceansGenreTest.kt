@@ -35,6 +35,15 @@ class OceansGenreTest {
         assertNull(ambiguous.style("new", "Olas", null, "Río"))
     }
 
+    @Test fun cachedStyleRespectsMetadataAndCatalogChanges() {
+        val other = RadioCatalog(mapOf("Salsa" to listOf("a")))
+        assertEquals(RadioStyle.REGGAETON, catalog.style("a", "Sol", null, ""))
+        assertEquals(RadioStyle.SALSA, catalog.style("a", "Sol (salsa)", null, ""))
+        assertEquals(RadioStyle.SALSA, other.style("a", "Sol", null, ""))
+        repeat(180) { catalog.style("unknown-$it", "Mar", null, "") }
+        assertEquals(RadioStyle.REGGAETON, catalog.style("a", "Sol", null, ""))
+    }
+
     @Test fun automaticMixStaysWithTheFirstRecognizedStyle() {
         val list = listOf(null, RadioStyle.REGGAETON, RadioStyle.SALSA, RadioStyle.REGGAETON)
         assertEquals(listOf(RadioStyle.REGGAETON, RadioStyle.REGGAETON, null), list.stationMix(3) { it })

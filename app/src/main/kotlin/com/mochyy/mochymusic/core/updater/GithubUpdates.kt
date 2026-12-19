@@ -111,6 +111,11 @@ private fun parseOceansVersion(raw: String): FullVersion? {
     )
 }
 
+internal fun matchesOceansRelease(expected: String, actual: String?): Boolean {
+    val target = parseOceansVersion(expected) ?: return false
+    return actual != null && parseOceansVersion(actual) == target
+}
+
 private fun oceansVersionLabel(version: FullVersion): String {
     val base = "${version.major}.${version.minor}.${version.patch}"
     return if (version.nightly == Int.MAX_VALUE) base else
@@ -344,7 +349,7 @@ private suspend fun downloadVerifiedApk(
         val url = release.apkUrl ?: error("This release has no APK attached")
         val target = apkFileFor(context, release)
 
-        if (isDownloaded(context, release) && ApkVerifier.verifyUpdateApk(context, target)) {
+        if (isDownloaded(context, release)) {
             onProgress(1f)
             return@runCatching target
         }
@@ -374,7 +379,7 @@ private suspend fun downloadVerifiedApk(
             val resumed = connection.responseCode == HttpURLConnection.HTTP_PARTIAL
             if (resumed) {
                 val expectedRange = announced?.let { "bytes $partialBytes-${it - 1}/$it" }
-                if (expectedRange == null || connection.getHeaderField("Content-Range") != expectedRange) {
+                if (partialBytes == 0L || expectedRange == null || connection.getHeaderField("Content-Range") != expectedRange) {
                     temp.delete()
                     error("Update server returned an unexpected range")
                 }
@@ -405,7 +410,7 @@ private suspend fun downloadVerifiedApk(
             connection.disconnect()
         }
 
-        if (!ApkVerifier.verifyUpdateApk(context, temp)) {
+        if (!ApkVerifier.verifyUpdateApk(context, temp, release.version)) {
             temp.delete()
             error("Update APK verification failed")
         }
@@ -433,7 +438,7 @@ internal object OceansUpdateDownload {
 
     @Synchronized
     fun start(context: Context, release: GithubRelease) {
-        if (job?.isActive == true) return
+        if (job?.isCompleted == false) return
         mutableTransfer.value = OceansUpdateTransfer(release.tag, downloading = true)
         val app = context.applicationContext
         job = updateScope.launch {
@@ -465,7 +470,7 @@ fun isDownloaded(context: Context, release: GithubRelease): Boolean {
     val f = apkFileFor(context, release)
     if (!f.exists() || f.length() <= 0L) return false
     val sizeMatches = release.apkSizeBytes <= 0L || f.length() == release.apkSizeBytes
-    return sizeMatches && ApkVerifier.verifyUpdateApk(context, f)
+    return sizeMatches && ApkVerifier.verifyUpdateApk(context, f, release.version)
 }
 
 fun canInstallPackages(context: Context): Boolean =

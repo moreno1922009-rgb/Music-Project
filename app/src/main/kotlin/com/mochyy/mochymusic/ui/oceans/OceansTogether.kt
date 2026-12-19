@@ -16,6 +16,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
 import com.mochyy.mochymusic.LocalPlayerConnection
 import com.mochyy.mochymusic.account.OceansAccountViewModel
+import com.mochyy.mochymusic.constants.OfflineModeKey
+import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.account.OceansSupabase
 import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.models.MediaMetadata
@@ -31,6 +33,12 @@ private fun TogetherTrack.media() = MediaMetadata(id, title, listOf(MediaMetadat
 
 @Composable
 internal fun OceansTogether(nav: NavController, account: OceansAccountViewModel) {
+    val offline by rememberPreference(OfflineModeKey, false)
+    if (offline) {
+        OceanPage("Oceans Together", "Desactiva el modo sin conexión para ver amigos y salas.",
+            back = { nav.navigateUp() }) {}
+        return
+    }
     val user = account.userId
     if (user == null || account.localOnly) {
         OceanPage("Oceans Together", "Entra con tu cuenta de Oceans Cloud para compartir música.",
@@ -60,6 +68,7 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
     var appliedSearch by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var pollError by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val active = page.active
@@ -74,8 +83,10 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
             if (op == "view" || op == "live") {
                 if (page.active?.room != args["room"]?.jsonPrimitive?.content) return@withLock null
                 page = page.copy(active = result.active)
+                pollError = false
             } else {
                 page = result
+                pollError = false
                 appliedSearch = args["search"]?.jsonPrimitive?.content.orEmpty()
                 error = null
             }
@@ -83,6 +94,10 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (op == "view" || op == "live") {
+                pollError = true
+                return@withLock null
+            }
             error = when ((e as? OceansSupabase.Failure)?.code) {
                 "23505" -> "Ese alias ya está en uso."
                 "23503", "42501", "22P02" -> "Revisa el código o tu acceso a la sala."
@@ -110,6 +125,7 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
     LaunchedEffect(active?.room, listening, lifecycle, player) {
         val room = active ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val polling = OceansPolling()
             var requested: String? = null
             while (isActive && page.active?.room == room.room) {
                 val track = latestSong
@@ -134,7 +150,7 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
                         player.playQueue(ListQueue(items = listOf(live.track.media()), position = live.ms))
                     }
                 }
-                delay(if (listening) 2000 else 6000)
+                delay(polling.nextDelay(success = result != null, active = listening))
             }
         }
     }
@@ -162,6 +178,8 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
                     }) { Text("Compartir canción en GIF", color = OceanNavy) }
                 }
             }
+            if (pollError && active != null) Text("No se pudo actualizar la sala. Reintentando…",
+                style = MaterialTheme.typography.bodySmall)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { message ->
                 Text(message, color = MaterialTheme.colorScheme.error)

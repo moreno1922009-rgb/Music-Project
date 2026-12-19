@@ -16,6 +16,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.mochyy.mochymusic.account.OceansAccountViewModel
+import com.mochyy.mochymusic.constants.OfflineModeKey
+import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.account.OceansSupabase
 import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.models.MediaMetadata
@@ -39,7 +41,8 @@ internal val LocalOceansHandoff = compositionLocalOf<OceansHandoff?> { null }
 
 @Composable
 internal fun rememberOceansHandoff(account: OceansAccountViewModel, connection: PlayerConnection?): OceansHandoff? {
-    if (account.localOnly) return null
+    val offline by rememberPreference(OfflineModeKey, false)
+    if (account.localOnly || offline) return null
     val accountId = account.userId ?: return null
     connection ?: return null
     val context = LocalContext.current.applicationContext
@@ -151,8 +154,9 @@ internal class OceansHandoff(
     }
 
     suspend fun listen() {
+        val polling = OceansPolling()
         while (true) {
-            try {
+            val success = try {
                 val access = account.playbackAccess(accountId) ?: return
                 val pending = outgoing
                 val payload = buildJsonObject {
@@ -187,17 +191,21 @@ internal class OceansHandoff(
                     transfer = SystemClock.elapsedRealtime() to "Reproducción transferida"
                 }
                 if (poll.incoming != null) receive(access, poll.incoming)
+                true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 devices = emptyList()
+                false
             }
             if (outgoing?.let { SystemClock.elapsedRealtime() >= it.deadline } == true) {
                 outgoing = null
                 sending = false
                 status = "El otro equipo no confirmó la reproducción."
             }
-            delay(if (devices.isEmpty()) 5_000 else 2_000)
+            val wait = polling.nextDelay(success, devices.isNotEmpty() || sending)
+            val remaining = outgoing?.let { it.deadline - SystemClock.elapsedRealtime() }
+            delay(if (remaining == null) wait else minOf(wait, remaining.coerceAtLeast(1L)))
         }
     }
 

@@ -47,6 +47,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+// A device can have more than one Oceans account. A library ZIP must not copy
+// their individual preferences or turn a restored draft into a pending upload.
+internal fun isAccountSetting(name: String): Boolean =
+    name.startsWith("oceans_taste_") || name.startsWith("oceans_pass_design_")
+
 /** the layout of a transfer zip, written by the export and read back by the import, so both sides agree on every name */
 internal object TransferArchive {
     const val Format = "mochy-transfer"
@@ -107,7 +112,7 @@ internal object TransferArchive {
     fun preferencesToJson(preferences: Preferences, skip: Set<String>): JSONObject {
         val out = JSONObject()
         for ((key, value) in preferences.asMap()) {
-            if (key.name in skip) continue
+            if (key.name in skip || isAccountSetting(key.name)) continue
             out.put(key.name, typedValue(value) ?: continue)
         }
         return out
@@ -125,7 +130,7 @@ internal object TransferArchive {
     /** puts typed json back into settings, skipping logins in case an older zip still has them */
     fun jsonIntoPreferences(json: JSONObject, into: MutablePreferences) {
         for (name in json.keys()) {
-            if (name in LoginKeys) continue
+            if (name in LoginKeys || isAccountSetting(name)) continue
             val entry = json.optJSONObject(name) ?: continue
             val value = entry.opt("v") ?: continue
             when (entry.optString("t")) {
@@ -213,11 +218,22 @@ internal fun snapshotDatabase(
     target.delete()
     cleanSidecars()
 
-    // SQLite 3.27+ (Android 11+): atomic, consistent, compacted single-file snapshot with zero write-lock stall
+    fun verifySnapshot() {
+        SQLiteDatabase.openDatabase(target.path, null, SQLiteDatabase.OPEN_READONLY).use { copy ->
+            copy.rawQuery("PRAGMA quick_check", null).use { cursor ->
+                check(cursor.moveToFirst() && cursor.getString(0).equals("ok", ignoreCase = true)) {
+                    "Snapshot of ${source.name} failed its integrity check"
+                }
+            }
+        }
+    }
+    // SQLite 3.27+ can compact directly into a consistent single-file snapshot.
     if (vacuumInto != null) {
         val ok = runCatching {
             vacuumInto(target.path)
-            target.exists() && target.length() > 0L
+            check(target.isFile && target.length() > 0L)
+            verifySnapshot()
+            true
         }.getOrDefault(false)
         if (ok) {
             cleanSidecars()
@@ -239,10 +255,8 @@ internal fun snapshotDatabase(
     }
     SQLiteDatabase.openDatabase(target.path, null, SQLiteDatabase.OPEN_READWRITE).use { copy ->
         foldIntoOneFile(copy)
-        copy.rawQuery("PRAGMA quick_check", null).use { cursor ->
-            check(cursor.moveToFirst() && cursor.getString(0).equals("ok", ignoreCase = true)) { "snapshot of ${source.name} failed its check" }
-        }
     }
+    verifySnapshot()
     cleanSidecars()
 }
 
