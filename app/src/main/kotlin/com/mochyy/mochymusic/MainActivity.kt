@@ -711,14 +711,15 @@ class MainActivity : ComponentActivity() {
                 val allowLibrarySync = tastePrefs != null &&
                     tastePrefs?.get(com.mochyy.mochymusic.constants.OfflineModeKey) != true &&
                     !account.restoredLibraryPending && account.linkedLibraryUser == linkedUser
+                val oceansHandoff = com.mochyy.mochymusic.ui.oceans.rememberOceansHandoff(account, playerConnection)
+                val currentHandoff by androidx.compose.runtime.rememberUpdatedState(oceansHandoff)
                 LaunchedEffect(linkedUser, database, allowLibrarySync) {
                     if (allowLibrarySync && !account.localOnly && linkedUser != null && !isTelevision()) {
                         this@MainActivity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                            account.watchLibrary(database, linkedUser)
+                            account.watchLibrary(database, linkedUser) { currentHandoff?.confirmedSolo == true }
                         }
                     }
                 }
-                val oceansHandoff = com.mochyy.mochymusic.ui.oceans.rememberOceansHandoff(account, playerConnection)
                 val tasteReady = remember(tastePrefs, account.userId) {
                     tastePrefs?.let {
                         it[com.mochyy.mochymusic.ui.oceans.tasteLaterKey(account.userId)] == true ||

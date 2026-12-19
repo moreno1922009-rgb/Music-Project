@@ -10,6 +10,8 @@ import androidx.navigation.NavController
 import com.mochyy.mochymusic.LocalDatabase
 import com.mochyy.mochymusic.account.OceansAccountViewModel
 import com.mochyy.mochymusic.constants.ArtistSortType
+import com.mochyy.mochymusic.constants.OfflineModeKey
+import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.ui.screens.settings.importsync.rememberYouTubeSignedIn
 import com.mochyy.mochymusic.ui.screens.settings.importsync.YouTubeLoginRoute
 
@@ -19,6 +21,7 @@ internal const val OceansWeeklyStatsRoute = "oceans_weekly_stats"
 @Composable
 internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) {
     val db = LocalDatabase.current
+    val offline by rememberPreference(OfflineModeKey, false)
     val youtubeSignedIn = rememberYouTubeSignedIn()
     val artists by remember(db) { db.artistsBookmarked(ArtistSortType.CREATE_DATE, true) }.collectAsState(initial = emptyList())
     val playlists by remember(db) { db.playlistsByCreateDateAsc() }.collectAsState(initial = emptyList())
@@ -54,7 +57,12 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
         item { OceanRow("Configuración y privacidad", onClick = { nav.navigate(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) }) }
         item { OceanRow("Importar y sincronizar", onClick = { nav.navigate(com.mochyy.mochymusic.ui.screens.settings.importsync.ImportSyncRoute) }) }
         if (account.signedIn) item {
-            if (!account.localOnly) OceanRow("Sincronización musical", account.tasteSyncStatus ?: "Gustos musicales en la nube", onClick = { account.syncTaste() })
+            if (!account.localOnly) OceanRow(
+                "Sincronización musical",
+                if (offline) "Tus gustos se guardan en este dispositivo."
+                else account.tasteSyncStatus ?: "Gustos musicales en la nube",
+                onClick = if (offline || account.busy) null else account::syncTaste,
+            )
             TextButton(onClick = { account.signOut(); nav.navigateUp() }, enabled = !account.busy) { Text("Cerrar sesión") }
         }
     }

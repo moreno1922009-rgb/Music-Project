@@ -84,6 +84,9 @@ internal class OceansHandoff(
     private var playedRequest: String? = null
     private var readyToAcknowledge: String? = null
 
+    // Only a successful presence check can lower the background library check rate.
+    var confirmedSolo = false
+        private set
     var devices by mutableStateOf(emptyList<Device>())
         private set
     var status by mutableStateOf<String?>(null)
@@ -154,6 +157,7 @@ internal class OceansHandoff(
     }
 
     suspend fun listen() {
+        confirmedSolo = false
         val polling = OceansPolling()
         while (true) {
             val success = try {
@@ -198,6 +202,7 @@ internal class OceansHandoff(
                 devices = emptyList()
                 false
             }
+            confirmedSolo = success && devices.isEmpty() && !sending
             if (outgoing?.let { SystemClock.elapsedRealtime() >= it.deadline } == true) {
                 outgoing = null
                 sending = false

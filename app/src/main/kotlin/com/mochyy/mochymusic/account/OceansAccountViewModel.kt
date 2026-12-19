@@ -7,6 +7,8 @@ import android.util.AtomicFile
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.mochyy.mochymusic.constants.OfflineModeKey
+import com.mochyy.mochymusic.utils.dataStore
 import com.mochyy.mochymusic.utils.SecretVault
 import com.mochyy.mochymusic.utils.Pkce
 import com.mochyy.mochymusic.ui.oceans.OceansTasteSync
@@ -16,6 +18,8 @@ import kotlinx.coroutines.*
 import com.mochyy.mochymusic.db.MusicDatabase
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -63,20 +67,25 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     // The first merge needs the account holder's choice on a shared tablet.
     // Once linked, resume with a fresh read and coalesce bursts of Room writes.
     @OptIn(FlowPreview::class)
-    suspend fun watchLibrary(database: MusicDatabase, id: String) {
+    suspend fun watchLibrary(database: MusicDatabase, id: String, solo: () -> Boolean) {
+        val schedule = LibrarySyncSchedule()
+        val history = getApplication<Application>().getSharedPreferences("oceans-history", android.content.Context.MODE_PRIVATE)
         val retry = flow {
             while (currentCoroutineContext().isActive) {
-                delay(90_000)
-                emit(Unit)
+                delay(LibrarySyncSchedule.TICK_MS)
+                if (schedule.onTick(solo())) emit(Unit)
             }
         }
-        val edits = database.oceansLibraryChanges().map { Unit }.debounce(2500L)
+        val edits = database.oceansLibraryChanges()
+            .filter { LibrarySyncSchedule.shouldSyncChange(it, history.getBoolean(id, false)) }
+            .map { Unit }.debounce(2500L)
         merge(retry, edits).conflate().collect {
             while (busy && userId == id) delay(500)
             if (userId != id || linkedLibraryUser != id || restoredLibraryPending) return@collect
             // Conflate edits during the cooldown. A manual confirmation never waits for this timer.
             val saved = synchronizeLibrary(database, id)
-            delay(if (saved) 10_000L else 90_000L)
+            schedule.completed(saved)
+            delay(if (saved) 10_000L else LibrarySyncSchedule.TICK_MS)
         }
     }
 
@@ -119,14 +128,16 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     var tasteSyncStatus by mutableStateOf<String?>(null)
         private set
 
-    fun syncTaste() = perform {
-        val active = activeSession() ?: return@perform
-        synchronizeTaste(active)
-    }
+    fun syncTaste() = perform { synchronizeTaste() }
 
-    private suspend fun synchronizeTaste(active: OceansSupabase.Session) {
-        tasteSyncStatus = "Sincronizando gustos…"
+    private suspend fun synchronizeTaste(sessionToSync: OceansSupabase.Session? = null) {
         try {
+            if (getApplication<Application>().dataStore.data.first()[OfflineModeKey] == true) {
+                tasteSyncStatus = "Gustos guardados en este dispositivo. Sincroniza cuando vuelvas a estar en línea."
+                return
+            }
+            val active = sessionToSync ?: activeSession() ?: return
+            tasteSyncStatus = "Sincronizando gustos…"
             val synced = OceansTasteSync.sync(getApplication<Application>(), active)
             tasteSyncStatus = if (synced) "Gustos sincronizados"
                 else "Gustos guardados en este dispositivo. Cloud requiere 5 artistas."

@@ -19,7 +19,20 @@ Las verificaciones funcionan sin red. Comprueban el formato y la separación loc
 
 Al importar un ZIP, Oceans pausa la sincronización automática de la biblioteca hasta que el usuario confirme la cuenta en **Sincronizar biblioteca** y la combinación se complete. La pausa se conserva al reiniciar. El modo sin conexión también pausa la sincronización de la biblioteca.
 
-Con la app activa y la biblioteca vinculada, el temporizador programa una comprobación cada 90 segundos. Los cambios locales se agrupan y el proceso automático espera 10 segundos después de un éxito o 90 después de un fallo. Cada sincronización puede requerir varias solicitudes. Para estimar el coste real hay que incluir también la actividad de Together y Connect.
+El modo sin conexión también pausa la sincronización de gustos. Al recuperar la conexión se pueden enviar los cambios pendientes desde Cuenta o Perfil. Si el usuario desactiva la sincronización del historial, los cambios exclusivos del historial dejan de iniciar una consulta de biblioteca.
+
+### Estimación de actividad
+
+Tras una sincronización correcta, si Connect confirma que solo hay un equipo activo, la biblioteca se consulta cada 270 segundos. Los cambios locales se siguen agrupando durante 2,5 segundos y se procesan sin esperar al siguiente control periódico. La espera mínima entre intentos automáticos es de 10 segundos después de un éxito o de 90 después de un fallo. La sincronización manual sigue disponible en línea.
+
+| Durante una hora en primer plano | Ciclos periódicos de biblioteca | Consultas de presencia de Connect |
+| --- | ---: | ---: |
+| Un equipo sin cambios | 13 | 400 |
+| Con otro equipo activo | 40 | 1.800 |
+
+Estimación por dispositivo con la biblioteca vinculada, sin contar la apertura, el tiempo de red, los cambios locales ni los reintentos. Una sala de Together abierta añade unas 400 consultas por hora en espera o 1.800 durante la escucha. Un ciclo puede incluir varias solicitudes. Las cifras permiten estimar actividad y deben contrastarse con el tráfico medido antes de estimar costes de producción.
+
+En la simulación local, una biblioteca ficticia de 500 canciones y 100 favoritos, sin historial ni listas, ocupó 114.063 bytes de JSON. Si 100 equipos reciben una copia completa por cada comprobación periódica, 13 comprobaciones suponen unos 148 MB en una hora frente a 456 MB con 40. El cálculo excluye la compresión, las cabeceras, Connect, Together y la reproducción de música.
 
 ## 1. Oceans Cloud
 

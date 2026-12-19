@@ -155,8 +155,9 @@ internal fun OceansAccount(
                 if (vm.localOnly) {
                     OceanRow("Pase de este dispositivo", "Los perfiles de prueba comparten la biblioteca local. La sincronización está desactivada.")
                 } else {
-                    OceanRow("Sincronización musical", vm.tasteSyncStatus ?: "Sincroniza tus artistas y géneros con la nube.")
-                    TextButton(onClick = vm::syncTaste, enabled = !vm.busy) { Text("Sincronizar ahora") }
+                    OceanRow("Sincronización musical", if (offline) "Tus gustos se guardan en este dispositivo."
+                        else vm.tasteSyncStatus ?: "Sincroniza tus artistas y géneros con la nube.")
+                    TextButton(onClick = vm::syncTaste, enabled = !vm.busy && !offline) { Text("Sincronizar ahora") }
                     val user = vm.userId
                     if (user != null) {
                         val store = androidx.compose.ui.platform.LocalContext.current
