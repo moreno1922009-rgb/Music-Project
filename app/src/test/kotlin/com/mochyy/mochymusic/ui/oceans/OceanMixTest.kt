@@ -4,6 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class OceanMixTest {
+    @Test fun tracksShareSpaceEvenWithSparseSources() {
+        assertEquals(listOf("A1", "B1", "A2", "A3"),
+            weaveTracks(listOf(listOf("A1", "A2", "A3"), emptyList(), listOf("B1"))))
+        assertEquals(emptyList<String>(), weaveTracks<String>(emptyList()))
+    }
+
     private val pool = (0..3).flatMap { group ->
         (1..12).map { MixCandidate("$group-$it", group, "artist-$it", it, "") }
     }

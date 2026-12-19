@@ -56,6 +56,7 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
     var page by remember { mutableStateOf(TogetherPage()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var search by rememberSaveable { mutableStateOf("") }
+    var appliedSearch by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var listening by remember { mutableStateOf(false) }
@@ -74,6 +75,7 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
                 page = page.copy(active = result.active)
             } else {
                 page = result
+                appliedSearch = args["search"]?.jsonPrimitive?.content.orEmpty()
                 error = null
             }
             result
@@ -143,7 +145,7 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
         } else nav.navigateUp()
     }) {
         item {
-            Surface(shape = RoundedCornerShape(26.dp), color = OceanCyan, contentColor = OceanNavy) {
+            if (active != null || tab == 1) Surface(shape = RoundedCornerShape(26.dp), color = OceanCyan, contentColor = OceanNavy) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
                     Text(active?.title ?: song?.title ?: "Tu círculo musical", style = MaterialTheme.typography.titleLarge)
                     Text(if (active != null) "${active.members} en la sala" else song?.artist ?: "Comparte una canción o escucha en grupo")
@@ -159,7 +161,7 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
                     }) { Text("Compartir canción en GIF", color = OceanNavy) }
                 }
             }
-            if (busy) OceanLoading(1)
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { message ->
                 Text(message, color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { runAction("browse") }) { Text("Recargar Together") }
@@ -167,39 +169,26 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
         }
         if (active == null) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Amigos", "Salas").forEachIndexed { i, title ->
-                        FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(title) })
+                        val colors = if (tab == i) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
+                        Button({ tab = i }, Modifier.weight(1f), colors = colors) { Text(title) }
                     }
                 }
             }
             if (tab == 0) {
-                item {
-                    var alias by remember(page.mine) { mutableStateOf(page.mine?.alias.orEmpty()) }
-                    var tastes by remember(page.mine) { mutableStateOf(page.mine?.tastes.orEmpty()) }
-                    OceanSection("Mi perfil musical")
-                    Text("Solo el alias y los gustos que publiques serán visibles para otras cuentas.")
-                    TogetherField("Alias · 3 a 24 letras, números o _", alias) { alias = it.lowercase().take(24) }
-                    TogetherField("Artistas o géneros separados por comas", tastes) { tastes = it.take(180) }
-                    Button(enabled = !busy && alias.matches(Regex("[a-z0-9_]{3,24}")) && tastes.isNotBlank(),
-                        onClick = { runAction("profile") { put("alias", alias); put("tastes", tastes) } }) {
-                        Text(if (page.mine == null) "Publicar perfil" else "Guardar perfil")
-                    }
-                    if (page.mine != null) TextButton(onClick = { confirm = true }) { Text("Retirar perfil público") }
-                    OceanSection("Encuentra amigos")
-                    TogetherField("Buscar por alias", search) { search = it.lowercase().take(24) }
-                    TextButton(onClick = { runAction("browse") }) { Text("Buscar") }
-                    Text("La afinidad compara los gustos publicados en común con el total de gustos distintos.")
-                    if (page.people.isEmpty() && !busy) Text("Aún no hay perfiles que mostrar.")
-                }
-                items(page.people, key = { it.alias }) { person ->
-                    val score = compatibility(page.mine?.tastes.orEmpty(), person.tastes)
-                    OceanRow("@${person.alias}" + (score?.let { " · $it %" } ?: ""), person.tastes) {
-                        TextButton(enabled = !busy, onClick = {
-                            runAction(if (person.following) "unfollow" else "follow") { put("alias", person.alias) }
-                        }) { Text(if (person.following) "Dejar de seguir" else "Seguir") }
-                    }
-                }
+                friendsSection(
+                    page = page, busy = busy, search = search, appliedSearch = appliedSearch,
+                    editSearch = { search = it },
+                    browse = { runAction("browse") },
+                    save = { alias, tastes ->
+                        runAction("profile") { put("alias", alias); put("tastes", tastes) }
+                    },
+                    hide = { confirm = true },
+                    follow = { person ->
+                        runAction(if (person.following) "unfollow" else "follow") { put("alias", person.alias) }
+                    },
+                )
             } else {
                 item {
                     var title by rememberSaveable { mutableStateOf("") }

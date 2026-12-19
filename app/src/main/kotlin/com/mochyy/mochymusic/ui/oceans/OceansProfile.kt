@@ -31,10 +31,10 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
             Column(Modifier.weight(1f)) {
                 Text(account.displayName ?: "Invitado", style = MaterialTheme.typography.headlineMedium)
                 Text(account.number?.let { "Pase Oceans #${it.toString().padStart(6, '0')}" } ?: "Cuenta Oceans", color = OceanCyan)
-                TextButton(onClick = { nav.navigate(OceansAccountRoute) }) { Text(if (account.signedIn) "Gestionar cuenta" else "Iniciar sesión") }
             }
         }
     }) {
+        item { OceansCommunityLinks(nav) }
         if (account.signedIn) item {
             OceansPass(account.displayName.orEmpty(), account.number, account.portrait)
             PhotoPicker(account)

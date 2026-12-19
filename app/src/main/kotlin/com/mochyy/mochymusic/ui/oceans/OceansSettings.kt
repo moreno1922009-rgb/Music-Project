@@ -48,25 +48,12 @@ internal fun OceansSettings(nav: NavController, account: com.mochyy.mochymusic.a
     OceanPage("Ajustes", heading = {
         OceanHeading("Ajustes", "Oceans · ${BuildConfig.VERSION_NAME}") { OceansWaveMark(Modifier.size(38.dp)) }
     }) {
-        item(key = "account") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(), color = OceanCyan, shape = RoundedCornerShape(26.dp)) {
-                Column(Modifier.padding(20.dp)) {
-                    if (account.signedIn) {
-                        OceansPass(account.displayName.orEmpty(), account.number, account.portrait)
-                    } else {
-                        Text("Cuenta y Pase Oceans", style = MaterialTheme.typography.titleLarge)
-                        Text(if (account.localOnly) "Perfil local de prueba" else "Google o correo · Oceans Cloud", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { nav.navigate(OceansAccountRoute) }, colors = ButtonDefaults.buttonColors(
-                        containerColor = OceanNavy, contentColor = OceanCyan)) { Text("Abrir mi cuenta") }
-                }
-            }
+        if (account.signedIn) item(key = "account") {
+            OceanRow(account.displayName ?: "Mi perfil", "Ver mi Pase", account.portrait, true,
+                onClick = { nav.navigate(OceansProfileRoute) })
         }
         item(key = "profile") {
             OceansSettingsGroup("Perfil y diseño") {
-                OceansSettingsLink(R.drawable.person, "Oceans Together", "Amigos, salas y playlists colaborativas") { nav.navigate("oceans_together") }
                 OceansSettingsLink(R.drawable.person, "Gustos musicales", "Edita tus artistas y géneros") { nav.navigate(OceansTasteRoute) }
                 OceansSettingsLink(R.drawable.palette, "Personalización", "Paletas, fondo, letras y movimiento") {
                     nav.navigate(OceansPersonalizationRoute)

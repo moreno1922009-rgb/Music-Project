@@ -20,6 +20,9 @@ class YouTubeQueue(
 ) : Queue {
     private var continuation: String? = null
     private var failedPageLoads = 0
+    private val mixEndpoint = endpoint.playlistId?.let { it.startsWith("RD") && !it.startsWith("RDCLAK") } ?: true
+    internal var radioAnchor: MediaItem? = null
+        private set
 
     override suspend fun getInitialStatus(): Queue.Status {
         return withContext(IO) {
@@ -89,6 +92,7 @@ class YouTubeQueue(
                     // the song you started from still plays even if you hid it, only what youtube adds around it goes
                     val hidden = NotRecommended.songs
                     val seed = items.getOrNull(index) ?: preloadItem?.toMediaItem()
+                    radioAnchor = seed
                     val eligible = items.withIndex().filter { (i, item) ->
                         i == index || (item.mediaId !in hidden && item.allowedInOceansRadio(seed))
                     }
@@ -114,6 +118,7 @@ class YouTubeQueue(
             if (seedId != null && isMix()) {
                 val extra = fallbackSimilarItems(seedId, relatedEndpoint = null)
                 val seed = preloadItem?.toMediaItem()
+                radioAnchor = seed
                 if (extra.isNotEmpty() || seed != null) {
                     val hidden = NotRecommended.songs
                     val combined = buildList {
@@ -168,7 +173,7 @@ class YouTubeQueue(
                     continuation = nextResult.continuation
                     failedPageLoads = 0
                     val items = nextResult.items.map { it.toMediaItem() }
-                    return@withContext if (isMix()) items.filter { it.mediaId !in NotRecommended && it.allowedInOceansRadio(preloadItem?.toMediaItem()) } else items
+                    return@withContext if (isMix()) items.filter { it.mediaId !in NotRecommended && it.allowedInOceansRadio(radioAnchor) } else items
                 } catch (e: Exception) {
                     lastException = e
                     if (attempt < MAX_RETRIES) delay(RETRY_DELAY_MS * (attempt + 1))
@@ -184,10 +189,7 @@ class YouTubeQueue(
     }
 
     // a song on its own or a radio is youtube picking for you, curated (RDCLAK) and normal playlists and albums play as they are
-    internal fun isMix(): Boolean {
-        val playlistId = endpoint.playlistId ?: return true
-        return playlistId.startsWith("RD") && !playlistId.startsWith("RDCLAK")
-    }
+    internal fun isMix(): Boolean = mixEndpoint
 
     private fun radioEndpoint(): WatchEndpoint? {
         val videoId = endpoint.videoId ?: preloadItem?.id ?: return null

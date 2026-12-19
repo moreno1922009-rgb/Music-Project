@@ -23,3 +23,6 @@ internal fun compatibility(a: String, b: String): Int? {
     if (mine.isEmpty() || theirs.isEmpty()) return null
     return (100.0 * mine.intersect(theirs).size / mine.union(theirs).size).roundToInt()
 }
+
+internal fun cleanAlias(value: String): String =
+    value.trim().removePrefix("@").lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(24)

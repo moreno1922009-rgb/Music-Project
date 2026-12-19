@@ -111,8 +111,9 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     private suspend fun synchronizeTaste(active: OceansSupabase.Session) {
         tasteSyncStatus = "Sincronizando gustos…"
         try {
-            OceansTasteSync.sync(getApplication<Application>(), active)
-            tasteSyncStatus = "Gustos sincronizados"
+            val synced = OceansTasteSync.sync(getApplication<Application>(), active)
+            tasteSyncStatus = if (synced) "Gustos sincronizados"
+                else "Gustos guardados en este dispositivo. Cloud requiere 5 artistas."
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

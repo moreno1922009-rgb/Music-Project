@@ -17,3 +17,10 @@ internal fun <T> oceanMix(candidates: List<MixCandidate<T>>, explore: Boolean): 
     }
     return result
 }
+
+// Interleave sources so one prolific artist or genre cannot fill the first screen.
+internal fun <T : Any> weaveTracks(sources: List<List<T>>): List<T> = buildList {
+    repeat(sources.maxOfOrNull { it.size } ?: 0) { index ->
+        sources.forEach { source -> source.getOrNull(index)?.let { add(it) } }
+    }
+}

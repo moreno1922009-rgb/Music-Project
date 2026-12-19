@@ -16,13 +16,14 @@ internal fun tastePendingKey(user: String) = booleanPreferencesKey("oceans_taste
 
 /** Keep a local copy; only explicit local edits or a first migration are uploaded. */
 internal object OceansTasteSync {
-    suspend fun sync(context: Context, session: OceansSupabase.Session) {
+    suspend fun sync(context: Context, session: OceansSupabase.Session): Boolean {
         val store = context.applicationContext.dataStore
         val user = session.userId
         val snapshot = store.data.first()
         val local = readOceansTaste(snapshot, user)
-        val remote = OceansSupabase.readTaste(session.access)
         val pending = snapshot[tastePendingKey(user)] == true
+        if (local.complete && !local.canSync) return false
+        val remote = OceansSupabase.readTaste(session.access)
         if (local.complete && (pending || remote == JsonNull)) {
             val artists = tasteJson.encodeToString(local.artists)
             val genres = tasteJson.encodeToString(local.genres)
@@ -48,5 +49,6 @@ internal object OceansTasteSync {
                 }
             }
         }
+        return true
     }
 }

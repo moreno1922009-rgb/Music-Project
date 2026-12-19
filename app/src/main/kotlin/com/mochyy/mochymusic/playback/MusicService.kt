@@ -239,6 +239,7 @@ import com.mochyy.mochymusic.playback.queues.filterExplicit
 import com.mochyy.mochymusic.playback.queues.filterVideoSongs
 import com.mochyy.mochymusic.utils.NotRecommended
 import com.mochyy.mochymusic.playback.queues.allowedInOceansRadio
+import com.mochyy.mochymusic.playback.queues.radioStyle
 import com.mochyy.mochymusic.utils.CoilBitmapLoader
 import com.mochyy.mochymusic.utils.NetworkConnectivityObserver
 import com.mochyy.mochymusic.scrobble.ScrobbleTimer
@@ -2287,17 +2288,19 @@ class MusicService :
     private fun radioSkips(raw: String): JSONObject =
         runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
 
-    private suspend fun rankOceansRadio(items: List<MediaItem>): List<MediaItem> {
+    private suspend fun rankOceansRadio(items: List<MediaItem>, anchor: MediaItem?): List<MediaItem> {
         if (items.size < 2) return items
         val library = database.getSongsByIds(items.map { it.mediaId }.distinct()).associateBy { it.song.id }
         val skips = radioSkips(dataStore.get(oceansRadioSkipsKey, "{}"))
-        return items.withIndex().sortedBy { (index, item) ->
+        val style = anchor?.radioStyle()
+        return items.withIndex().map { (index, item) ->
             val song = library[item.mediaId]?.song
             val played = ((song?.totalPlayTime ?: 0L) / 60_000).coerceIn(0L, 4L).toInt()
             val saved = if (song?.liked == true) 4 else if (song?.inLibrary != null) 2 else 0
             val skipped = skips.optInt(item.mediaId).coerceIn(0, 4)
-            index - played - saved + (skipped - 1).coerceAtLeast(0) * 5
-        }.map { it.value }
+            val affinity = if (style != null && item.radioStyle() == style) 10 else 0
+            item to (index - affinity - played - saved + (skipped - 1).coerceAtLeast(0) * 5)
+        }.sortedBy { it.second }.map { it.first }
     }
 
     // a queue's songs, with the ones the listener hides already taken out unless that would leave the queue empty
@@ -2312,7 +2315,7 @@ class MusicService :
                 ?.takeIf { it >= 0 } ?: selected.mediaItemIndex
             if (seed !in selected.items.indices) return@withContext selected
             selected.copy(
-                items = selected.items.take(seed + 1) + rankOceansRadio(selected.items.drop(seed + 1)),
+                items = selected.items.take(seed + 1) + rankOceansRadio(selected.items.drop(seed + 1), selected.items[seed]),
                 mediaItemIndex = seed,
             )
         }
@@ -2679,7 +2682,7 @@ class MusicService :
                 .getOrDefault(emptyList())
                 .filterExplicit(hideExplicit)
             val page = rawPage.filterVideoSongs(hideVideos).ifEmpty { rawPage }
-            if (page.isNotEmpty()) return (if (queue is YouTubeQueue && queue.isMix()) rankOceansRadio(page) else page) to false
+            if (page.isNotEmpty()) return (if (queue is YouTubeQueue && queue.isMix()) rankOceansRadio(page, queue.radioAnchor) else page) to false
         }
 
         if (!isInfiniteQueueEnabled() || player.repeatMode != REPEAT_MODE_OFF) return null
@@ -2687,7 +2690,7 @@ class MusicService :
         val rawInfinite = loadInfiniteQueueItems()
             .filterExplicit(hideExplicit)
         val infiniteItems = rawInfinite.filterVideoSongs(hideVideos).ifEmpty { rawInfinite }
-        return infiniteItems.takeIf { it.isNotEmpty() }?.let { rankOceansRadio(it) to true }
+        return infiniteItems.takeIf { it.isNotEmpty() }?.let { rankOceansRadio(it, player.currentMediaItem) to true }
     }
 
     private suspend fun loadInfiniteQueueItems(): List<MediaItem> {
@@ -2851,7 +2854,7 @@ class MusicService :
             }.getOrDefault(emptyList()).cleanRadio()
         }
 
-        radioItems = rankOceansRadio(radioItems)
+        radioItems = rankOceansRadio(radioItems, reference)
         if (generation != queueGeneration) return
         // the song moved on while the station loaded, so this isn't its radio any more
         if (player.currentMediaItem?.mediaId != currentMediaId) return

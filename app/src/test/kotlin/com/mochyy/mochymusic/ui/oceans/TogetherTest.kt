@@ -5,6 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TogetherTest {
+    @Test fun aliasesAcceptSharedHandles() {
+        assertEquals("mar_7", cleanAlias(" @Mar_7 "))
+        assertEquals("a".repeat(24), cleanAlias("a".repeat(25)))
+    }
+
     @Test fun scoreCountsDistinctSharedTastes() {
         assertEquals(33, compatibility("folk,POP, pop", "pop,Rock"))
         assertEquals(100, compatibility("Pop", "pop"))

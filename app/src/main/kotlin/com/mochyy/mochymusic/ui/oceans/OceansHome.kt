@@ -37,6 +37,8 @@ import com.mochyy.mochymusic.constants.OfflineModeKey
 import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.models.toMediaMetadata
 import com.mochyy.mochymusic.playback.queues.ListQueue
+import com.mochyy.mochymusic.playback.queues.RadioCatalog
+import com.mochyy.mochymusic.playback.queues.stationMix
 import com.mochyy.mochymusic.playback.queues.YouTubeQueue
 import com.mochyy.mochymusic.utils.dataStore
 import com.mochyy.mochymusic.utils.ArtistVideos
@@ -55,6 +57,8 @@ private val videoShelfKeys = setOf("video_trending", "video_new", "video_persona
 internal data class TasteFeed(
     val songs: List<SongItem> = emptyList(),
     val genres: List<SongItem> = emptyList(),
+    val relatedArtists: List<ArtistItem> = emptyList(),
+    val catalog: RadioCatalog? = null,
     val albums: List<AlbumItem> = emptyList(),
     val followed: List<AlbumItem> = emptyList(),
     val videos: List<SongItem> = emptyList(),
@@ -95,15 +99,23 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val feed = if (tasteState.owner == account.userId) tasteState.feed else TasteFeed()
-    val requestKey = listOf(account.userId, taste.artists.map { it.id }.sorted(), taste.genres.sorted(), favoriteIds)
-    LaunchedEffect(requestKey, refresh, offline) {
+    val seeds = remember(taste, favoriteIds, top) {
+        (taste.artists.map { it.id } + favoriteIds).ifEmpty {
+            top.filter { it.artist.isYouTubeArtist }.map { it.id }.sorted().take(4)
+        }.distinct().take(12)
+    }
+    val requestKey = listOf(account.userId, seeds, taste.genres, favoriteIds)
+    LaunchedEffect(account.userId, feed.catalog) {
+        RadioCatalog.current = feed.catalog ?: RadioCatalog()
+    }
+    LaunchedEffect(requestKey, refresh, offline, prefs != null) {
         if (!tasteState.initialized || tasteState.owner != account.userId) {
             tasteState.feed = TasteFeed()
             tasteState.owner = account.userId
             tasteState.initialized = true
             tasteState.requestKey = null
         }
-        if (!taste.complete || offline) return@LaunchedEffect
+        if (prefs == null || offline) return@LaunchedEffect
         if (refresh == 0 && tasteState.requestKey == requestKey &&
             android.os.SystemClock.elapsedRealtime() - tasteState.loadedAt < 15 * 60_000L) return@LaunchedEffect
         loading = true
@@ -111,23 +123,61 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
         try {
             val gate = Semaphore(4)
             val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val ids = (favoriteIds + taste.artists.map { it.id }).distinct().take(12)
-                val pages = ids.map { id -> async { id to gate.withPermit { YouTube.artist(id).getOrNull() } } }.awaitAll().toMap()
-                val genreSongs = taste.genres.take(4).map { g -> async { gate.withPermit {
-                    YouTube.search("$g música", FILTER_SONG).getOrNull()?.items.orEmpty().filterIsInstance<SongItem>().take(5)
-                } } }.awaitAll().flatten()
-                val charts = gate.withPermit { YouTube.getChartsPage().getOrNull() }
-                val chartItems = charts?.sections.orEmpty().filter { it.chartType in setOf(ChartsPage.ChartType.TOP, ChartsPage.ChartType.TRENDING) }.flatMap { it.items }
-                val artistPages = (favoriteIds + taste.artists.map { it.id }).distinct().mapNotNull { pages[it] }
-                val songs = artistPages.flatMap { page -> page.sections.flatMap { it.items }.filterIsInstance<SongItem>().filterNot { it.isVideoSong }.take(5) }
+                suspend fun tracks(query: String) = gate.withPermit {
+                    YouTube.search(query, FILTER_SONG).getOrNull()?.items.orEmpty()
+                        .filterIsInstance<SongItem>().filterNot { it.isVideoSong }.take(12)
+                }
+                val chartsJob = async { gate.withPermit { YouTube.getChartsPage().getOrNull() } }
+                val genreJobs = taste.genres.take(4).map { genre ->
+                    async { genre to tracks("$genre música") }
+                }
+                val pages = seeds.map { id -> async {
+                    id to gate.withPermit { YouTube.artist(id).getOrNull() }
+                } }.awaitAll().toMap()
+                val artistPages = pages.values.filterNotNull()
+                val byArtist = seeds.map { id -> async {
+                    val items = pages[id]?.sections.orEmpty().flatMap { it.items }
+                        .filterIsInstance<SongItem>().filterNot { it.isVideoSong }.take(10)
+                    val artist = taste.artists.firstOrNull { it.id == id }
+                    if (items.isEmpty() && artist != null) tracks(artist.title) else items
+                } }.awaitAll()
+                val buckets = genreJobs.awaitAll().toMap()
+                val genreSongs = weaveTracks(buckets.values.toList()).distinctBy { it.id }
+                val charts = chartsJob.await()
+                val chartItems = charts?.sections.orEmpty().filter {
+                    it.chartType in setOf(ChartsPage.ChartType.TOP, ChartsPage.ChartType.TRENDING)
+                }.flatMap { it.items }
+                val songs = weaveTracks(byArtist).distinctBy { it.id }
+                val fallback = if (songs.size + genreSongs.size < 6) tracks("éxitos musicales") else emptyList()
+                val related = weaveTracks(artistPages.map { page ->
+                    page.sections.flatMap { it.items }.filterIsInstance<ArtistItem>()
+                })
+                val chartArtists = chartItems.filterIsInstance<ArtistItem>().associateBy { it.id }
+                val collaborators = (genreSongs + songs).flatMap { it.artists }.mapNotNull { artist ->
+                    val id = artist.id?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    chartArtists[id] ?: ArtistItem(id, artist.name, null, shuffleEndpoint = null, radioEndpoint = null)
+                }
                 val albums = artistPages.flatMap { page -> page.sections.flatMap { it.items }.filterIsInstance<AlbumItem>().take(5) }
                 val followedAlbums = favoriteIds.mapNotNull { pages[it] }.flatMap { page -> page.sections.flatMap { it.items }.filterIsInstance<AlbumItem>().take(5) }
-                TasteFeed(songs.distinctBy { it.id }, genreSongs.distinctBy { it.id }, albums.distinctBy { it.id }, followedAlbums.distinctBy { it.id },
-                    artistPages.flatMap { ArtistVideos.shelves(it.sections).musicVideos }.distinctBy { it.id },
-                    chartItems.distinctBy { it.id }, chartItems.filterIsInstance<AlbumItem>().distinctBy { it.id },
-                    charts?.sections.orEmpty().filter { it.chartType == ChartsPage.ChartType.NEW_RELEASES }.flatMap { it.items }.filterIsInstance<SongItem>().filter { it.isVideoSong }.distinctBy { it.id })
+                TasteFeed(
+                    songs = songs + fallback,
+                    genres = genreSongs,
+                    relatedArtists = weaveTracks(listOf(related, collaborators)).distinctBy { it.id },
+                    catalog = RadioCatalog(
+                        buckets.mapValues { (_, tracks) -> tracks.map { it.id } },
+                        genreSongs.associate { it.id to it.artists.firstOrNull()?.name.orEmpty() },
+                    ),
+                    albums = albums.distinctBy { it.id },
+                    followed = followedAlbums.distinctBy { it.id },
+                    videos = artistPages.flatMap { ArtistVideos.shelves(it.sections).musicVideos }.distinctBy { it.id },
+                    popular = chartItems.distinctBy { it.id },
+                    popularAlbums = chartItems.filterIsInstance<AlbumItem>().distinctBy { it.id },
+                    newVideos = charts?.sections.orEmpty().filter { it.chartType == ChartsPage.ChartType.NEW_RELEASES }
+                        .flatMap { it.items }.filterIsInstance<SongItem>().filter { it.isVideoSong }.distinctBy { it.id },
+                )
             }
-            failed = data.songs.isEmpty() && data.genres.isEmpty()
+            failed = data.songs.isEmpty() && data.genres.isEmpty() &&
+                data.popular.filterIsInstance<SongItem>().none { !it.isVideoSong }
             if (!failed || tasteState.feed == TasteFeed()) tasteState.feed = data
             if (!failed) {
                 tasteState.requestKey = requestKey
@@ -146,7 +196,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             is SongItem -> player?.playQueue(YouTubeQueue.radio(item.toMediaMetadata()))
         }
     }
-    val preferred = remember(top, taste) { (top.map { Triple(it.id, it.title, it.thumbnailUrl) } + taste.artists.map { Triple(it.id, it.title, it.thumbnail) }).distinctBy { it.first }.take(8) }
+    val preferred = remember(top, taste) { (taste.artists.map { Triple(it.id, it.title, it.thumbnail) } + top.map { Triple(it.id, it.title, it.thumbnailUrl) }).distinctBy { it.first }.take(8) }
     val events by remember(db) { db.recentEvents(180) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val dna = remember(events) {
         events.flatMap { it.song.artists }.groupingBy { it.name }.eachCount()
@@ -162,12 +212,13 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
     val flowMode = useFlow()
     var hidden by remember { mutableStateOf(com.mochyy.mochymusic.utils.NotRecommended.songs) }
     var undo by remember { mutableStateOf<String?>(null) }
-    val pool = remember(feed, discovery, categories, hideExplicit, hideVideo, hideShorts, hideAi) {
-        clean(feed.songs + discovery.orEmpty().map { it.recommendation } + feed.genres +
-            categories.orEmpty().flatMap { it.items } + feed.popular).filterIsInstance<SongItem>().take(240)
+    val pool = remember(feed, discovery, categories, hidden, hideExplicit, hideVideo, hideShorts, hideAi) {
+        clean(feed.songs + feed.genres + discovery.orEmpty().map { it.recommendation } +
+            feed.popular + categories.orEmpty().flatMap { it.items })
+            .filterIsInstance<SongItem>().filterNot { it.isVideoSong }.take(240)
     }
     val skipJson = prefs?.get(androidx.datastore.preferences.core.stringPreferencesKey("oceans_radio_skips"))
-    val ranked by produceState<List<MixCandidate<SongItem>>>(emptyList(), pool, events, preferred, hidden, skipJson, exploring, flowMode) {
+    val ranked by produceState<List<MixCandidate<SongItem>>>(emptyList(), pool, events, preferred, hidden, skipJson, exploring, flowMode, feed, taste, account.userId) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val saved = db.getSongsByIds(pool.map { it.id }).associateBy { it.id }
             val hour = java.time.LocalTime.now().hour / 4
@@ -181,6 +232,8 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             val charts = feed.popular.map { it.id }.toSet()
             val related = (feed.genres.map { it.id } + discovery.orEmpty().map { it.recommendation.id }).toSet()
             val favorites = preferred.map { it.second }.toSet()
+            val chosen = taste.artists.map { it.id }.toSet()
+            val fromGenres = feed.genres.map { it.id }.toSet()
             val speed = Regex("""\b(slowed|sped[ -]*up|speed[ -]*up)\b""", RegexOption.IGNORE_CASE)
             oceanMix(pool.mapNotNull { item ->
                 val skipped = skips.optInt(item.id)
@@ -188,27 +241,36 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                 val localSong = saved[item.id]?.song
                 val artist = item.artists.firstOrNull()?.name.orEmpty()
                 val score = item.artists.maxOfOrNull { affinity[it.name] ?: 0 } ?: 0
-                val familiar = artist in favorites || score > 0 || localSong?.liked == true || localSong?.inLibrary != null
+                val selected = item.artists.any { it.id in chosen }
+                val familiar = selected || artist in favorites || score > 0 || localSong?.liked == true || localSong?.inLibrary != null
                 val group = when {
-                    item.id in charts -> 3
                     familiar -> 0
                     item.id in related -> 1
+                    item.id in charts -> 3
                     else -> 2
                 }
                 val reason = when {
                     localSong?.liked == true -> "La guardaste en favoritos."
                     score > 0 -> "Has escuchado a $artist en tus sesiones recientes."
-                    artist in favorites -> "Está entre tus artistas preferidos."
+                    selected || artist in favorites -> "Está entre tus artistas preferidos."
                     group == 3 -> "Aparece en las listas de tendencias."
                     group == 1 -> "Viene de tus géneros o recomendaciones relacionadas."
                     else -> "Una propuesta para descubrir artistas."
                 }
-                MixCandidate(item, group, artist, score.coerceAtMost(25) +
+                val preference = (if (selected) 8 else 0) + (if (item.id in fromGenres) 6 else 0)
+                MixCandidate(item, group, artist, score.coerceAtMost(25) + preference +
                     (if (localSong?.liked == true) 12 else if (localSong?.inLibrary != null) 6 else 0) - skipped * 10, reason)
             }, exploring && flowMode)
         }
     }
-    val recommendations = ranked.map { it.track }.filterNot { it.id in hidden || (hideExplicit && it.explicit) || (hideVideo && it.isVideoSong) }
+    val recommendations = remember(ranked, pool, hidden) {
+        val available = pool.map { it.id }.toSet()
+        ranked.map { it.track }.filter { it.id in available && it.id !in hidden }
+    }
+    val knownArtists = remember(taste, followed, top) {
+        (taste.artists.map { it.id } + followed.map { it.id } + top.map { it.id }).toSet()
+    }
+    val suggestedArtists = clean(feed.relatedArtists).filterNot { it.id in knownArtists }.take(14)
     val actions: @Composable (SongItem) -> Unit = { track ->
         DiscoveryActions(track, ranked.firstOrNull { it.track.id == track.id }?.reason.orEmpty(), { open(track) }) {
             com.mochyy.mochymusic.utils.NotRecommended.add(track.id)
@@ -234,7 +296,12 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             downloads.asReversed().filterNot { hideExplicit && it.song.explicit }
         }
     } else remember(recent, hideExplicit) { recent.filterNot { hideExplicit && it.song.explicit } }
-    val picks = if (offline) emptyList() else recommendations.take(5)
+    val picks = if (offline) emptyList() else recommendations.take((recommendations.size / 3).coerceIn(1, 5))
+    val forYou = recommendations.drop(picks.size).take(18)
+    val remaining = recommendations.drop(picks.size + forYou.size)
+    val genreIds = feed.genres.map { it.id }.toSet()
+    val byGenre = remaining.filter { it.id in genreIds }.take(18)
+    val moreTracks = remaining.filterNot { it.id in genreIds }.take(18)
     OceanPage("", state = homeState, heading = {
         Box(Modifier.oceansAssembly(0)) {
             OceanHeading(
@@ -245,6 +312,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                     refresh++
                     model.refresh()
                 }, enabled = !loading)
+                DockButton(R.drawable.group, "Oceans Together", { nav.navigate("oceans_together") })
                 OceansAvatar(account) { nav.navigate(OceansProfileRoute) }
             }
         }
@@ -295,7 +363,7 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                         .background(if (active) OceanCyan else MaterialTheme.colorScheme.outline, CircleShape))
                 }
             }
-        } else if (prefs != null) item(key = "welcome_track") {
+        } else if (offline && prefs != null) item(key = "welcome_track") {
             Box(Modifier.fillMaxWidth().oceansAssembly(1).clip(RoundedCornerShape(24.dp))) {
                 OceanArtwork(Modifier.matchParentSize(), quiet = true)
                 Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -306,6 +374,12 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             }
         }
         if (loading && picks.isEmpty()) item { OceanLoading() }
+        if (!offline && forYou.isNotEmpty()) item(key = "song_picks") {
+            SongColumns("Canciones para ti", forYou, ::open)
+        }
+        if (!offline && suggestedArtists.isNotEmpty()) item(key = "related_artists") {
+            OceanHomeShelf("Artistas que podrían gustarte", suggestedArtists, ::open)
+        }
         if (local.isNotEmpty() && (picks.isNotEmpty() || local.size > 1)) item(key = "recent") {
             Column(Modifier.oceansAssembly(2)) {
                 OceanSection(if (offline) "Para escuchar sin conexión" else "Sigue escuchando")
@@ -346,14 +420,18 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                     }
                 }
             }
-            if (failed && feed == TasteFeed()) item { TextButton(onClick = { refresh++ }) { Text("Reintentar sugerencias") } }
-            if (recommendations.isNotEmpty() && !offline) item(key = "mixes") {
+            if (failed && recommendations.isEmpty()) item { TextButton(onClick = { refresh++ }) { Text("Reintentar sugerencias") } }
+            if (recommendations.isNotEmpty()) item(key = "mixes") {
                 val day = java.time.LocalDate.now()
-                val mixes = remember(recommendations, events, day) {
+                val mixes = remember(recommendations, events, day, feed.catalog) {
+                    val styles = recommendations.associate { song ->
+                        song.id to feed.catalog?.style(song.id, song.title, song.album?.name,
+                            song.artists.firstOrNull()?.name.orEmpty())
+                    }
                     val heard = events.map { it.song.id }.toSet()
-                    val daily = recommendations.take(30).shuffled(kotlin.random.Random(day.toEpochDay())).take(12)
+                    val daily = recommendations.take(30).shuffled(kotlin.random.Random(day.toEpochDay())).stationMix(12) { styles[it.id] }
                     val weekly = recommendations.filterNot { it.id in heard }
-                        .shuffled(kotlin.random.Random(day.with(java.time.DayOfWeek.MONDAY).toEpochDay())).take(15)
+                        .shuffled(kotlin.random.Random(day.with(java.time.DayOfWeek.MONDAY).toEpochDay())).stationMix(15) { styles[it.id] }
                     listOf("Mix diario" to daily, "Descubrimiento semanal" to weekly)
                 }
                 Column {
@@ -365,13 +443,12 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                     }
                 }
             }
-            if (recommendations.size > picks.size) item(key = "suggestions") {
-                OceanHomeShelf("Más para ti", recommendations.drop(picks.size), ::open)
+            if (byGenre.isNotEmpty()) item(key = "genre_songs") {
+                OceanHomeShelf("De tus géneros favoritos", byGenre, ::open)
             }
             if (trendingVideos.isNotEmpty()) item(key = "video_trending") {
                 OceansVideoShelf("Videos musicales en tendencia", trendingVideos, activeVideoShelf == "video_trending", nav)
             }
-            if (feed.genres.isNotEmpty()) item { OceanHomeShelf("De tus géneros favoritos", clean(feed.genres), ::open) }
             if (feed.albums.isNotEmpty()) item { OceanHomeShelf("Álbumes y sencillos para ti", clean(feed.albums), ::open) }
             item {
                 OceanSection("De los artistas que sigues")
@@ -381,8 +458,9 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             }
             val popularArtists = clean(feed.popular.filterIsInstance<ArtistItem>())
             if (popularArtists.isNotEmpty()) item { OceanHomeShelf("Artistas populares", popularArtists, ::open) }
-            val popularMusic = clean(feed.popular.filterIsInstance<SongItem>())
-            if (popularMusic.isNotEmpty()) item { OceanHomeShelf("Canciones populares", popularMusic, ::open) }
+            if (moreTracks.isNotEmpty()) item(key = "more_songs") {
+                SongColumns("Más canciones para descubrir", moreTracks, ::open)
+            }
             if (feed.popularAlbums.isNotEmpty()) item { OceanHomeShelf("Álbumes populares", clean(feed.popularAlbums), ::open) }
             val releases = clean(explore?.newReleaseAlbums.orEmpty())
             if (releases.isNotEmpty()) item { OceanHomeShelf("Nuevos lanzamientos", releases, ::open) }
@@ -391,6 +469,29 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
             }
             if (personalVideos.isNotEmpty()) item(key = "video_personal") {
                 OceansVideoShelf("Videos para ti", personalVideos, activeVideoShelf == "video_personal", nav)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongColumns(title: String, tracks: List<SongItem>, open: (SongItem) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OceanSection(title)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(tracks.chunked(3), key = { it.first().id }) { group ->
+                Column(Modifier.fillParentMaxWidth(.9f).clip(RoundedCornerShape(20.dp))
+                    .background(OceanPanel).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    group.forEachIndexed { index, song ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(start = 68.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                        OceanRow(song.title, song.artists.joinToString { it.name }, song.thumbnail, true,
+                            onClick = { open(song) }) {
+                            Icon(androidx.compose.ui.res.painterResource(R.drawable.play),
+                                "Reproducir", tint = OceanCyan, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
             }
         }
     }
@@ -418,7 +519,11 @@ private fun OceanHomeCard(title: String, artist: String?, thumbnail: String?, ci
     val side = if (circle) 88.dp else 144.dp
     Column(Modifier.width(side).clip(RoundedCornerShape(14.dp)).clickable(onClick = open),
         horizontalAlignment = if (circle) Alignment.CenterHorizontally else Alignment.Start) {
-        OceanCover(thumbnail, Modifier.size(side).clip(if (circle) CircleShape else RoundedCornerShape(14.dp)))
+        if (circle && thumbnail.isNullOrBlank()) {
+            Box(Modifier.size(side).background(OceanPanel, CircleShape), contentAlignment = Alignment.Center) {
+                Text(title.take(2).uppercase(), color = OceanCyan, style = MaterialTheme.typography.headlineSmall)
+            }
+        } else OceanCover(thumbnail, Modifier.size(side).clip(if (circle) CircleShape else RoundedCornerShape(14.dp)))
         Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold, textAlign = if (circle) TextAlign.Center else TextAlign.Start,
             maxLines = if (circle) 2 else 1, overflow = TextOverflow.Ellipsis)

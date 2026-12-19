@@ -38,7 +38,9 @@ internal fun artistKey(user: String?) = stringPreferencesKey("oceans_taste_artis
 internal fun genreKey(user: String?) = stringPreferencesKey("oceans_taste_genres_" + (user ?: "guest"))
 internal val tasteJson = Json { ignoreUnknownKeys = true }
 internal data class OceansTaste(val artists: List<ArtistItem> = emptyList(), val genres: List<String> = emptyList()) {
-    val complete get() = artists.distinctBy { it.id }.size >= 5 && genres.distinct().size >= 3
+    val complete get() = artists.distinctBy { it.id }.size >= 3 && genres.distinct().size >= 3
+    // The existing Cloud contract requires at least five distinct artists.
+    val canSync get() = complete && artists.distinctBy { it.id }.size >= 5
 }
 internal fun readOceansTaste(prefs: Preferences, user: String?) = OceansTaste(
     runCatching { tasteJson.decodeFromString<List<ArtistItem>>(prefs[artistKey(user)] ?: "[]") }.getOrDefault(emptyList()),
@@ -67,6 +69,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
     var retry by remember { mutableIntStateOf(0) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
+    val choice = OceansTaste(selected, selectedGenres)
     val scope = rememberCoroutineScope()
     BackHandler(enabled = !initial.complete || saving) {}
     LaunchedEffect(query, retry) {
@@ -88,7 +91,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
             failed = failed || (query.isBlank() && results.isEmpty())
         } finally { loading = false }
     }
-    OceanPage("Tu música empieza aquí", "Elige tus artistas y géneros favoritos para personalizar tu inicio.",
+    OceanPage("Tu música empieza aquí", "Elige al menos 3 artistas y 3 géneros. Usaremos tus gustos para recomendarte música.",
         back = if (initial.complete && !saving) ({ nav.navigateUp() }) else null) {
         if (!initial.complete) item {
             TextButton(enabled = !saving, onClick = {
@@ -104,8 +107,8 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
             if (error) Text("No se pudo guardar el cambio. Inténtalo de nuevo.")
         }
         item {
-            OceanSection("Artistas · ${selected.size}/5 mínimo")
-            LinearProgressIndicator(progress = { (selected.size / 5f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+            OceanSection("Artistas · ${selected.size}/3 mínimo")
+            LinearProgressIndicator(progress = { (selected.size / 3f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(query, { query = it.take(120) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Buscar artistas") })
         }
         if (selected.isNotEmpty()) item {
@@ -138,6 +141,10 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+            if (!account.localOnly && choice.complete && !choice.canSync) {
+                Text("Tus gustos se guardarán en este dispositivo. Para sincronizarlos con Cloud elige 5 artistas.",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
+            }
             Button(onClick = {
                 saving = true
                 error = false
@@ -155,7 +162,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
                     catch (_: Exception) { error = true }
                     finally { saving = false }
                 }
-            }, enabled = selected.size >= 5 && selectedGenres.size >= 3 && !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            }, enabled = choice.complete && !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 Text(if (saving) "Guardando..." else "Descubrir mi música")
             }
             if (error) Text("No se pudieron guardar tus gustos. Inténtalo otra vez.")
