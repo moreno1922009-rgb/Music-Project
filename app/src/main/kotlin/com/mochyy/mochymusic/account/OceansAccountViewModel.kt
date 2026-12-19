@@ -3,7 +3,6 @@ package com.mochyy.mochymusic.account
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.util.AtomicFile
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
@@ -40,7 +39,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     private var providerPhoto by mutableStateOf<String?>(null)
     private var localPhoto by mutableStateOf<Bitmap?>(null)
     val portrait: Any? get() = localPhoto ?: providerPhoto
-    val hasLocalPhoto: Boolean get() = localPhoto != null
+    val editablePhoto: Bitmap? get() = localPhoto
     var photoError by mutableStateOf(false)
         private set
     var signedIn by mutableStateOf(false)
@@ -142,25 +141,26 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         photoError = false
     }
 
-    fun updatePhoto(owner: String, uri: Uri?) {
+    fun updatePhoto(owner: String, source: Bitmap?, crop: PortraitCrop? = null) {
         if (!signedIn || owner != userId) return
         perform {
             photoError = false
             try {
-                localPhoto = withContext(Dispatchers.IO) {
-                    if (uri == null) {
+                val saved = withContext(Dispatchers.IO) {
+                    if (source == null) {
                         photos.remove(owner)
                         null
                     } else {
-                        val portrait = getApplication<Application>().decodePortrait(uri)
+                        val portrait = source.cropPortrait(requireNotNull(crop))
                         photos.replace(owner) { check(portrait.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
                         portrait
                     }
                 }
+                if (userId == owner) localPhoto = saved
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                photoError = true
+                if (userId == owner) photoError = true
             }
         }
     }

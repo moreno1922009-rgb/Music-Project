@@ -49,8 +49,19 @@ internal fun OceansSettings(nav: NavController, account: com.mochyy.mochymusic.a
         OceanHeading("Ajustes", "Oceans · ${BuildConfig.VERSION_NAME}") { OceansWaveMark(Modifier.size(38.dp)) }
     }) {
         if (account.signedIn) item(key = "account") {
-            OceanRow(account.displayName ?: "Mi perfil", "Ver mi Pase", account.portrait, true,
-                onClick = { nav.navigate(OceansProfileRoute) })
+            val design = PassDesign.read(passPreference(account.userId).value)
+            Surface(onClick = { nav.navigate(OceansProfileRoute) }, shape = RoundedCornerShape(18.dp),
+                color = OceanPanel) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PassPortrait(account, design, Modifier.size(52.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(account.displayName ?: "Mi perfil", style = MaterialTheme.typography.titleMedium)
+                        Text("Ver mi Pase", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Icon(painterResource(R.drawable.ic_chevron_right), null, tint = OceanCyan, modifier = Modifier.size(18.dp))
+                }
+            }
         }
         item(key = "profile") {
             OceansSettingsGroup("Perfil y diseño") {

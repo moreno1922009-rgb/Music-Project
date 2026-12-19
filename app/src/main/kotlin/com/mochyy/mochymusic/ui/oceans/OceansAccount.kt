@@ -135,8 +135,7 @@ internal fun OceansAccount(
     ) {
         if (vm.signedIn) {
             item {
-                OceansPass(vm.displayName ?: "Tu cuenta", vm.number, vm.portrait)
-                PhotoPicker(vm)
+                OceansPass(vm)
                 if (vm.number == null && !vm.busy) {
                     TextButton(onClick = vm::reloadPass) { Text("Reintentar carga del pase") }
                 }

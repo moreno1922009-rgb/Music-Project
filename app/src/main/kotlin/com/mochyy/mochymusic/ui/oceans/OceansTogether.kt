@@ -46,6 +46,7 @@ internal fun OceansTogether(nav: NavController, account: OceansAccountViewModel)
 private fun TogetherSession(nav: NavController, account: OceansAccountViewModel, user: String) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val theme = PassDesign.read(passPreference(user).value).theme
     val player = LocalPlayerConnection.current
     val current = player?.mediaMetadata?.collectAsState()?.value
     val song = current?.takeIf { it.localUri == null && it.id.matches(Regex("[a-zA-Z0-9_-]{11}")) }
@@ -153,7 +154,7 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
                     if (song != null) TextButton(enabled = !busy, onClick = {
                         busy = true
                         scope.launch {
-                            try { shareTogetherCard(context, song) }
+                            try { shareTogetherCard(context, song, theme) }
                             catch (e: CancellationException) { throw e }
                             catch (_: Exception) { error = "No se pudo compartir la tarjeta." }
                             finally { busy = false }
@@ -178,7 +179,7 @@ private fun TogetherSession(nav: NavController, account: OceansAccountViewModel,
             }
             if (tab == 0) {
                 friendsSection(
-                    page = page, busy = busy, search = search, appliedSearch = appliedSearch,
+                    page = page, theme = theme, busy = busy, search = search, appliedSearch = appliedSearch,
                     editSearch = { search = it },
                     browse = { runAction("browse") },
                     save = { alias, tastes ->

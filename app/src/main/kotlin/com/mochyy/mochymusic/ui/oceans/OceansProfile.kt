@@ -1,12 +1,10 @@
 package com.mochyy.mochymusic.ui.oceans
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.mochyy.mochymusic.LocalDatabase
@@ -27,7 +25,7 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
     val liked by remember(db) { db.likedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
     OceanPage("Mi perfil", back = { nav.navigateUp() }, heading = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OceanCover(account.portrait, Modifier.size(80.dp).clip(CircleShape))
+            PassPortrait(account, PassDesign.read(passPreference(account.userId).value), Modifier.size(80.dp), large = true)
             Column(Modifier.weight(1f)) {
                 Text(account.displayName ?: "Invitado", style = MaterialTheme.typography.headlineMedium)
                 Text(account.number?.let { "Pase Oceans #${it.toString().padStart(6, '0')}" } ?: "Cuenta Oceans", color = OceanCyan)
@@ -36,8 +34,7 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
     }) {
         item { OceansCommunityLinks(nav) }
         if (account.signedIn) item {
-            OceansPass(account.displayName.orEmpty(), account.number, account.portrait)
-            PhotoPicker(account)
+            OceansPass(account)
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

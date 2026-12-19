@@ -49,11 +49,11 @@ internal fun OceansCommunityLinks(nav: NavController) {
 }
 
 internal fun LazyListScope.friendsSection(
-    page: TogetherPage, busy: Boolean, search: String, appliedSearch: String,
+    page: TogetherPage, theme: PassTheme, busy: Boolean, search: String, appliedSearch: String,
     editSearch: (String) -> Unit, browse: () -> Unit,
     save: (String, String) -> Unit, hide: () -> Unit, follow: (MusicProfile) -> Unit,
 ) {
-    item(key = "my-alias") { AliasCard(page.mine, busy, save, hide) }
+    item(key = "my-alias") { AliasCard(page.mine, theme, busy, save, hide) }
     item(key = "find-friends") {
         val focus = LocalFocusManager.current
         val submit = { focus.clearFocus(); browse() }
@@ -101,16 +101,17 @@ internal fun LazyListScope.friendsSection(
 }
 
 @Composable
-private fun AliasCard(mine: MusicProfile?, busy: Boolean, save: (String, String) -> Unit, hide: () -> Unit) {
+private fun AliasCard(mine: MusicProfile?, theme: PassTheme, busy: Boolean, save: (String, String) -> Unit, hide: () -> Unit) {
     val context = LocalContext.current
     var editing by rememberSaveable(mine?.alias, mine?.tastes) { mutableStateOf(false) }
     var alias by rememberSaveable(mine?.alias) { mutableStateOf(mine?.alias.orEmpty()) }
     var tastes by rememberSaveable(mine?.tastes) { mutableStateOf(mine?.tastes.orEmpty()) }
-    val mint = Color(0xFF92F6DF)
+    val mint = theme.accent
     Surface(shape = RoundedCornerShape(24.dp), color = OceanPanel) {
         Column {
-            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(
-                Color(0xFF09243C), Color(0xFF07565F)))).padding(20.dp),
+            Column(Modifier.fillMaxWidth().passArt(theme)
+                .background(Brush.horizontalGradient(listOf(theme.night.copy(.75f), theme.night.copy(.52f))))
+                .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("MI PERFIL MUSICAL", color = mint, style = MaterialTheme.typography.labelMedium)
                 Text(mine?.let { "@${it.alias}" } ?: "Que te encuentren por tu música",

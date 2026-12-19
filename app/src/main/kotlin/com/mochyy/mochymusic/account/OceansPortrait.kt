@@ -14,7 +14,7 @@ import coil3.request.allowHardware
 import coil3.size.Scale
 import coil3.toBitmap
 
-/** Re-encode only the centered square, without EXIF location or other gallery metadata. */
+/** Keep the bounded source in memory only while framing a new portrait. */
 internal suspend fun Context.decodePortrait(uri: Uri): Bitmap {
     require(uri.scheme == "content")
     val request = ImageRequest.Builder(this)
@@ -25,15 +25,18 @@ internal suspend fun Context.decodePortrait(uri: Uri): Bitmap {
         .memoryCachePolicy(CachePolicy.DISABLED)
         .diskCachePolicy(CachePolicy.DISABLED)
         .build()
-    val source = checkNotNull(imageLoader.execute(request).image).toBitmap()
-    val side = minOf(source.width, source.height)
-    val x = (source.width - side) / 2
-    val y = (source.height - side) / 2
+    return checkNotNull(imageLoader.execute(request).image).toBitmap()
+}
+
+/** Persist only the chosen square, without location, EXIF or the original URI. */
+internal fun Bitmap.cropPortrait(crop: PortraitCrop): Bitmap {
+    val (x, y, side) = crop.window(width, height)
     val size = minOf(512, side)
     return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { photo ->
         Canvas(photo).apply {
             drawColor(Color.rgb(8, 39, 53))
-            drawBitmap(source, Rect(x, y, x + side, y + side), Rect(0, 0, size, size), Paint(Paint.FILTER_BITMAP_FLAG))
+            drawBitmap(this@cropPortrait, Rect(x, y, x + side, y + side),
+                Rect(0, 0, size, size), Paint(Paint.FILTER_BITMAP_FLAG))
         }
     }
 }
