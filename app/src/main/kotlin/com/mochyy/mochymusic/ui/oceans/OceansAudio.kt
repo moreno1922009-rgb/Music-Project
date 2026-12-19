@@ -194,6 +194,14 @@ internal fun OceansAudioLab(
                                     OceanEffectSlider("$frequency  ·  $gain", band.gain.toFloat(), eq.enabled, -12f..12f) { value ->
                                         vm.updateNode(index) { it.copy(gain = (value * 2).roundToInt() / 2.0, enabled = true) }
                                     }
+                                    OceanEffectSlider("Frecuencia · $frequency", kotlin.math.log10(band.frequency).toFloat(),
+                                        eq.enabled, 1.30103f..4.30103f) { value ->
+                                        vm.updateNode(index) { it.copy(frequency = Math.pow(10.0, value.toDouble()).coerceIn(20.0, 20000.0)) }
+                                    }
+                                    OceanEffectSlider("Factor Q · ${"%.2f".format(band.q)}", band.q.toFloat(),
+                                        eq.enabled, 0.1f..10f) { value ->
+                                        vm.updateNode(index) { it.copy(q = (value * 100).roundToInt() / 100.0) }
+                                    }
                                 }
                                 if (eq.nodes.isEmpty()) Text("Elige un ajuste o restaura la curva para añadir bandas.")
                                 OceanToggle("Preamplificación automática", eq.autoPreamp, vm::setAutoPreamp)

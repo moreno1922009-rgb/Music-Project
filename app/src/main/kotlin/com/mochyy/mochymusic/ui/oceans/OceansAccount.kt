@@ -135,13 +135,13 @@ internal fun OceansAccount(
     ) {
         if (vm.signedIn) {
             item {
-                OceansPass(vm.displayName ?: "Tu cuenta", vm.number, vm.avatar)
-                OceansPhotoActions(vm)
+                OceansPass(vm.displayName ?: "Tu cuenta", vm.number, vm.portrait)
+                PhotoPicker(vm)
                 if (vm.number == null && !vm.busy) {
                     TextButton(onClick = vm::reloadPass) { Text("Reintentar carga del pase") }
                 }
                 if (firstLaunch || vm.localOnly) {
-                    Button(onClick = { enter() }, enabled = !entering && !vm.busy,
+                    Button(onClick = { enter() }, enabled = !entering,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Entrar a Oceans") }
                 }
                 if (vm.localOnly) {
@@ -149,6 +149,16 @@ internal fun OceansAccount(
                 } else {
                     OceanRow("Sincronización musical", vm.tasteSyncStatus ?: "Sincroniza tus artistas y géneros con la nube.")
                     TextButton(onClick = vm::syncTaste, enabled = !vm.busy) { Text("Sincronizar ahora") }
+                    val user = vm.userId
+                    if (user != null) {
+                        val store = androidx.compose.ui.platform.LocalContext.current
+                            .getSharedPreferences("oceans-history", android.content.Context.MODE_PRIVATE)
+                        var include by remember(user) { mutableStateOf(store.getBoolean(user, false)) }
+                        OceanToggle("Sincronizar historial", include, {
+                            store.edit().putBoolean(user, it).apply()
+                            include = it
+                        }, "Últimas 500 escuchas en línea al sincronizar la biblioteca. Desactivar conserva la copia en la nube.")
+                    }
                     OceanRow("Biblioteca de cuenta", vm.librarySyncStatus ?: "Combina tu biblioteca local con la de tu cuenta.")
                     TextButton(onClick = { confirmLibrarySync = true }, enabled = !vm.busy) {
                         Text("Sincronizar biblioteca")

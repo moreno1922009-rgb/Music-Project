@@ -241,6 +241,9 @@ internal fun OceansSearch(nav: NavController, account: OceansAccountViewModel) {
                 }
             }
         }
+        if (query.isBlank() && !localOnly && !offline) item(key = "recognition") {
+            IdentifySong { input = it }
+        }
         if (query.isBlank() && recent.isNotEmpty() && !localOnly && !offline) item { OceanSection("Recientes") }
         items(recent.takeIf { query.isBlank() && !localOnly && !offline }.orEmpty(), key = { it.id }) { entry ->
             val song = entry as? SongItem

@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.res.painterResource
 import com.mochyy.mochymusic.R
-import com.mochyy.mochymusic.account.OceansAccountViewModel
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -44,7 +43,7 @@ internal const val OceansAboutRoute = "oceans_about"
 internal const val OceansPersonalizationRoute = "oceans_personalization"
 
 @Composable
-internal fun OceansSettings(nav: NavController, account: OceansAccountViewModel) {
+internal fun OceansSettings(nav: NavController, account: com.mochyy.mochymusic.account.OceansAccountViewModel) {
     val (connectionSound, setConnectionSound) = rememberPreference(OceansConnectionSoundKey, true)
     OceanPage("Ajustes", heading = {
         OceanHeading("Ajustes", "Oceans · ${BuildConfig.VERSION_NAME}") { OceansWaveMark(Modifier.size(38.dp)) }
@@ -53,14 +52,11 @@ internal fun OceansSettings(nav: NavController, account: OceansAccountViewModel)
             Surface(
                 modifier = Modifier.fillMaxWidth(), color = OceanCyan, shape = RoundedCornerShape(26.dp)) {
                 Column(Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        if (account.signedIn) OceansPortrait(account.avatar, Modifier.size(56.dp), "Foto de perfil")
-                        Column(Modifier.weight(1f)) {
-                            Text(account.displayName ?: "Cuenta y Pase Oceans", style = MaterialTheme.typography.titleLarge)
-                            Text(account.number?.let { "Pase Oceans #" + it.toString().padStart(6, '0') }
-                                ?: if (account.localOnly) "Perfil local de prueba · Google o correo" else "Cuenta Oceans",
-                                style = MaterialTheme.typography.bodyMedium)
-                        }
+                    if (account.signedIn) {
+                        OceansPass(account.displayName.orEmpty(), account.number, account.portrait)
+                    } else {
+                        Text("Cuenta y Pase Oceans", style = MaterialTheme.typography.titleLarge)
+                        Text(if (account.localOnly) "Perfil local de prueba" else "Google o correo · Oceans Cloud", style = MaterialTheme.typography.bodyMedium)
                     }
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = { nav.navigate(OceansAccountRoute) }, colors = ButtonDefaults.buttonColors(
@@ -70,6 +66,7 @@ internal fun OceansSettings(nav: NavController, account: OceansAccountViewModel)
         }
         item(key = "profile") {
             OceansSettingsGroup("Perfil y diseño") {
+                OceansSettingsLink(R.drawable.person, "Oceans Together", "Amigos, salas y playlists colaborativas") { nav.navigate("oceans_together") }
                 OceansSettingsLink(R.drawable.person, "Gustos musicales", "Edita tus artistas y géneros") { nav.navigate(OceansTasteRoute) }
                 OceansSettingsLink(R.drawable.palette, "Personalización", "Paletas, fondo, letras y movimiento") {
                     nav.navigate(OceansPersonalizationRoute)
@@ -282,7 +279,11 @@ internal fun OceansUpdates(nav: NavController) {
                         getLatestRelease(UpdateChannel.Release, force = true).fold(
                             onSuccess = { release ->
                                 available = release?.takeIf { isNewerThanInstalled(it.version) }
-                                result = if (available == null) "Oceans está al día." else "Actualización disponible"
+                                result = when {
+                                    release == null -> "No se encontró una APK compatible. Vuelve a intentarlo."
+                                    available == null -> "Oceans está al día."
+                                    else -> "Actualización disponible"
+                                }
                             },
                             onFailure = { result = "No se pudo buscar actualizaciones. Vuelve a intentarlo." },
                         )

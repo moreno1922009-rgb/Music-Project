@@ -212,7 +212,7 @@ fun UpdatePromptSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${BuildConfig.APPLICATION_ID} · ${formatBytes(release.apkSizeBytes)}",
+                        text = if (release.apkSizeBytes > 0) "${BuildConfig.APPLICATION_ID} · ${formatBytes(release.apkSizeBytes)}" else BuildConfig.APPLICATION_ID,
                         color = colors.onSurfaceVariant,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -223,7 +223,11 @@ fun UpdatePromptSheet(
 
             if (downloading) {
                 val received = (release.apkSizeBytes * progress).toLong()
-                Text("${formatBytes(received.coerceAtLeast(1))} de ${formatBytes(release.apkSizeBytes)}", color = colors.onSurface)
+                Text(when {
+                    release.apkSizeBytes > 0 -> "${formatBytes(received)} de ${formatBytes(release.apkSizeBytes)}"
+                    progress > 0f -> "${(100 * progress).toInt()} %"
+                    else -> "Descargando APK…"
+                }, color = colors.onSurface)
             } else if (verified != null) {
                 Text("APK verificada", color = colors.onSurface)
             }

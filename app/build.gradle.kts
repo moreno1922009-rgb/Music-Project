@@ -29,15 +29,22 @@ extensions.configure<ApplicationExtension> {
         applicationId = "app.oceans.music.next"
         minSdk = 24
         targetSdk = 37
-        versionCode = 90
-        versionName = "0.9.0"
+        versionCode = 101
+        versionName = "1.0.0-B2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
 
-        // B2 is local-only even if CI has credentials for an earlier release.
-        val oceansSupabaseUrl = ""
-        val oceansSupabaseKey = ""
+        // The public developer build uses local profiles unless explicitly configured for testing.
+        val oceansSupabaseUrl = providers.environmentVariable("OCEANS_SUPABASE_URL")
+            .orElse(providers.gradleProperty("OCEANS_SUPABASE_URL")).orNull.orEmpty().trim().trimEnd('/')
+        val oceansSupabaseKey = providers.environmentVariable("OCEANS_SUPABASE_PUBLISHABLE_KEY")
+            .orElse(providers.gradleProperty("OCEANS_SUPABASE_PUBLISHABLE_KEY")).orNull.orEmpty().trim()
+        require(
+            (oceansSupabaseUrl.isEmpty() && oceansSupabaseKey.isEmpty()) ||
+                (oceansSupabaseUrl.matches(Regex("https://[a-z0-9]+[.]supabase[.]co")) &&
+                    oceansSupabaseKey.matches(Regex("sb_publishable_[A-Za-z0-9_-]+")))
+        ) { "Provide both the HTTPS Supabase project URL and its public publishable key, or leave both blank." }
         buildConfigField("String", "OCEANS_SUPABASE_URL", "\"$oceansSupabaseUrl\"")
         buildConfigField("String", "OCEANS_SUPABASE_PUBLISHABLE_KEY", "\"$oceansSupabaseKey\"")
 
@@ -442,6 +449,7 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 }
 
 dependencies {
+    implementation("com.google.zxing:core:3.5.3")
     implementation(libs.guava)
     implementation(libs.coroutines.guava)
     implementation(libs.concurrent.futures)

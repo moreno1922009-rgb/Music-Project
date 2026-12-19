@@ -280,6 +280,10 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
                     }
                 }
 
+                if (selectedUrl == null && universalUrl == null && isOceansBuild) {
+                    fallbackUrl = pinnedUpdate(release.optString("body"), displayVersion, appArch, BuildConfig.APPLICATION_ID)
+                    fallbackName = fallbackUrl?.substringAfterLast('/')
+                }
                 val apkUrl = selectedUrl ?: universalUrl ?: fallbackUrl
                 if (isOceansBuild && apkUrl == null) continue
                 val apkName = selectedName ?: universalName ?: fallbackName
@@ -348,6 +352,16 @@ private suspend fun downloadVerifiedApk(
 
         val temp = File(target.parentFile, ".${target.name}.part.apk")
         val announced = release.apkSizeBytes.takeIf { it in 1..ApkVerifier.MaxApkBytes }
+            ?: if (isPinnedApk(url)) runCatching {
+                val head = URL(url).openConnection() as HttpURLConnection
+                try {
+                    head.requestMethod = "HEAD"
+                    head.instanceFollowRedirects = false
+                    head.connectTimeout = 8000
+                    head.readTimeout = 8000
+                    if (head.responseCode == 200) head.contentLengthLong.takeIf { it > 0 } else null
+                } finally { head.disconnect() }
+            }.getOrNull() else null
         val partialBytes = temp.length().takeIf { announced != null && it in 1 until announced } ?: 0L
         val connection = try {
             ApkVerifier.openVerifiedConnection(url, resumeAt = partialBytes)

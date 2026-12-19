@@ -72,7 +72,7 @@ internal class OceansHandoff(
     @Serializable data class Device(val id: String, val name: String)
     @Serializable private data class Track(val id: String, val title: String, val artist: String, val duration: Int)
     @Serializable private data class Incoming(val id: String, val track: Track, val positionMs: Long)
-    @Serializable private data class Poll(val devices: List<Device>, val accepted: Boolean, val incoming: Incoming?)
+    @Serializable private data class Poll(val devices: List<Device>, val accepted: Boolean, val incoming: Incoming?, val command: String? = null)
     private data class Outgoing(val id: String, val mediaId: String, val deadline: Long)
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -87,6 +87,32 @@ internal class OceansHandoff(
         private set
     var sending by mutableStateOf(false)
         private set
+
+    var transfer by mutableStateOf<Pair<Long, String>?>(null)
+        private set
+    var controls by mutableStateOf(false)
+        private set
+    private var retryConnectAt = 0L
+
+    fun control(target: Device, command: String) {
+        if (!controls || target !in devices) return
+        scope.launch {
+            try {
+                val access = account.playbackAccess(accountId) ?: return@launch
+                OceansSupabase.connect(access, buildJsonObject {
+                    put("device", deviceId)
+                    put("device_name", deviceName)
+                    put("destination_id", target.id)
+                    put("action_name", command)
+                })
+                status = "Orden enviada a ${target.name}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                status = "No se pudo controlar el equipo. Abre Oceans en ambos dispositivos."
+            }
+        }
+    }
 
     fun send(target: Device) {
         if (sending || target !in devices) return
@@ -129,19 +155,36 @@ internal class OceansHandoff(
             try {
                 val access = account.playbackAccess(accountId) ?: return
                 val pending = outgoing
-                val response = OceansSupabase.playbackRpc("poll", access, buildJsonObject {
+                val payload = buildJsonObject {
                     put("device", deviceId)
                     put("device_name", deviceName)
                     if (pending != null) put("sent_request", pending.id)
-                })
+                }
+                val response = if (SystemClock.elapsedRealtime() < retryConnectAt) {
+                    OceansSupabase.playbackRpc("poll", access, payload)
+                } else try {
+                    OceansSupabase.connect(access, payload).also { controls = true }
+                } catch (e: OceansSupabase.Failure) {
+                    if (e.status != 404) throw e
+                    retryConnectAt = SystemClock.elapsedRealtime() + 300_000
+                    controls = false
+                    OceansSupabase.playbackRpc("poll", access, payload)
+                }
                 val poll = json.decodeFromJsonElement(Poll.serializer(), response)
                 if (account.userId != accountId) return
                 devices = poll.devices
+                when (poll.command) {
+                    "play" -> connection.play()
+                    "pause" -> connection.pause()
+                    "next" -> connection.player.seekToNextMediaItem()
+                    "previous" -> connection.player.seekToPreviousMediaItem()
+                }
                 if (pending != null && poll.accepted) {
                     if (connection.player.currentMediaItem?.mediaId == pending.mediaId) connection.player.pause()
                     outgoing = null
                     sending = false
                     status = "Reproducción transferida."
+                    transfer = SystemClock.elapsedRealtime() to "Reproducción transferida"
                 }
                 if (poll.incoming != null) receive(access, poll.incoming)
             } catch (cancelled: CancellationException) {
@@ -154,7 +197,7 @@ internal class OceansHandoff(
                 sending = false
                 status = "El otro equipo no confirmó la reproducción."
             }
-            delay(5_000)
+            delay(if (devices.isEmpty()) 5_000 else 2_000)
         }
     }
 
@@ -180,6 +223,7 @@ internal class OceansHandoff(
             } ?: false
             if (!playbackReady) return
             readyToAcknowledge = incoming.id
+            transfer = SystemClock.elapsedRealtime() to "Reproduciendo aquí"
         }
         if (account.userId != accountId) return
         OceansSupabase.playbackRpc("ack", access, buildJsonObject {

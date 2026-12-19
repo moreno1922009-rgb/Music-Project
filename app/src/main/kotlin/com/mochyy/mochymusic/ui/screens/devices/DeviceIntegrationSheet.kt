@@ -145,6 +145,18 @@ private fun ColumnScope.DeviceIntegrationContent(link: DevicesLink) {
                     Spacer(Modifier.width(14.dp))
                     Text(device.name, color = Color.White, fontSize = 16.sp)
                 }
+                if (handoff.controls) {
+                    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth()) {
+                        listOf("previous" to "Anterior", "play" to "Reproducir",
+                            "pause" to "Pausa", "next" to "Siguiente").forEach { (cmd, label) ->
+                            item {
+                                androidx.compose.material3.TextButton(onClick = { handoff.control(device, cmd) }) {
+                                    Text(label, color = OceanCyan)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         Spacer(Modifier.height(22.dp))

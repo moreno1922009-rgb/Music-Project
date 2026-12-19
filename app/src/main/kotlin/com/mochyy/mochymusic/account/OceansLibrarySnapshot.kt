@@ -8,6 +8,7 @@ internal data class OceansLibrarySnapshot(
     val songs: List<Track> = emptyList(),
     val favorites: List<String> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    val history: List<Listen>? = null,
 ) {
     @Serializable
     data class Track(
@@ -20,6 +21,10 @@ internal data class OceansLibrarySnapshot(
         val video: Boolean,
         val artists: List<Artist>,
     )
+
+    @Serializable data class Listen(val track: Track, val at: Long, val played: Long) {
+        val key get() = track.id to at
+    }
 
     @Serializable data class Artist(val id: String, val name: String)
 
@@ -103,7 +108,10 @@ internal fun mergeOceansLibrary(
         if (!saved && id !in favorites && id !in playlistTracks) return@mapNotNull null
         exemplar.copy(saved = saved, cover = exemplar.cover ?: there?.cover)
     }
-    return OceansLibrarySnapshot(songs = songs, favorites = favorites.toList(), playlists = playlists).normalized()
+    // Null represents an older client or a device without history consent.
+    val history = mergeHistory(previous?.history, local.history, remote.history)
+    return OceansLibrarySnapshot(songs = songs, favorites = favorites.toList(),
+        playlists = playlists, history = history).normalized()
 }
 
 // Compatible changes from both devices are kept. For two competing edits of the same
@@ -137,4 +145,20 @@ private fun mergeTrackOrder(previous: List<String>, local: List<String>, remote:
             remaining[id] = count - 1
         }
     }
+}
+
+internal fun mergeHistory(
+    previous: List<OceansLibrarySnapshot.Listen>?,
+    local: List<OceansLibrarySnapshot.Listen>?,
+    remote: List<OceansLibrarySnapshot.Listen>?,
+): List<OceansLibrarySnapshot.Listen>? {
+    if (local == null) return remote
+    val old = previous.orEmpty().mapTo(hashSetOf()) { it.key }
+    val here = local.mapTo(hashSetOf()) { it.key }
+    val there = remote.orEmpty().mapTo(hashSetOf()) { it.key }
+    return (local + remote.orEmpty()).filter {
+        it.at > 0 && it.played >= 0 && it.track.id.isNotBlank() &&
+            (it.key !in old || it.key in here && (remote == null || it.key in there))
+    }.distinctBy { it.key }.sortedWith(compareByDescending<OceansLibrarySnapshot.Listen> { it.at }
+        .thenBy { it.track.id }).take(500)
 }

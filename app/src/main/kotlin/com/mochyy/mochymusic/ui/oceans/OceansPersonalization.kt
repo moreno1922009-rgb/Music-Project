@@ -55,7 +55,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 private enum class CustomizationTab(val label: String) {
-    Player("Reproductor"), MiniPlayer("Minirreproductor"), Colors("Colores"), Lyrics("Letras"), Motion("Movimiento"), Discovery("Descubrimiento"),
+    Player("Reproductor"), MiniPlayer("Minirreproductor"), Colors("Colores"), Lyrics("Letras"), Motion("Movimiento"), Discovery("Descubrimiento"), Share("Compartir y widgets"),
 }
 
 private val carouselSoundKey = booleanPreferencesKey("oceans_personalization_carousel_sound")
@@ -125,6 +125,14 @@ internal fun OceansPersonalization(nav: NavController) {
                     label = "oceans-customization-section",
                 ) { page ->
                     when (page) {
+                        CustomizationTab.Share -> SettingsPanel {
+                            ShareTheme(palette, style, miniStyle, lyrics) { p, s, m, l ->
+                                applyPalette(p)
+                                applyStyle(s)
+                                applyMiniStyle(m)
+                                applyLyrics(l)
+                            }
+                        }
                         CustomizationTab.Discovery -> DiscoverySelector(settings = true)
                         CustomizationTab.Player -> PlayerStylePicker(
                             applied = style,

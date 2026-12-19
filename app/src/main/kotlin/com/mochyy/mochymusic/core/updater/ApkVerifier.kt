@@ -68,6 +68,7 @@ object ApkVerifier {
 
     /** True only for HTTPS URLs pointing at Oceans' official GitHub release hosts. */
     fun isAllowedUpdateUrl(url: String, allowNightlyLink: Boolean = false): Boolean {
+        if (isPinnedApk(url)) return true
         val parsed = url.trim().toHttpUrlOrNull() ?: return false
         if (!parsed.isHttps) return false
         if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return false

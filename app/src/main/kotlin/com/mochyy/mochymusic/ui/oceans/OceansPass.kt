@@ -1,16 +1,22 @@
 package com.mochyy.mochymusic.ui.oceans
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.font.Font
+import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.account.OceansAccountViewModel
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,109 +28,95 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import com.mochyy.mochymusic.R
-
-private val PassMint = Color(0xFF85F7E0)
-private val PassIvory = Color(0xFFFFFAED)
-
-@Composable
-internal fun OceansPortrait(avatar: Any?, modifier: Modifier, description: String? = null) {
-    Box(
-        modifier.clip(CircleShape).background(Color(0xFF0B404A)).border(1.dp, PassMint, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        val fallback = painterResource(R.drawable.person)
-        if (avatar == null) {
-            Icon(fallback, description, Modifier.fillMaxSize(.56f), tint = PassMint)
-        } else key(avatar) {
-            AsyncImage(avatar, description, Modifier.fillMaxSize().padding(1.dp).clip(CircleShape),
-                contentScale = ContentScale.Crop, error = fallback)
-        }
-    }
-}
 
 @Composable
 internal fun OceansPass(name: String, number: Long?, avatar: Any?) {
     val duration = oceansNavigationMillis()
     val reveal = remember(duration) { Animatable(if (duration == 0) 1f else 0f) }
     LaunchedEffect(reveal) {
-        if (duration > 0) reveal.animateTo(1f, tween(duration * 3))
+        if (duration > 0) reveal.animateTo(1f, tween(duration * 2))
     }
-    val serif = remember { FontFamily(Font(R.font.oceans_instrument_serif)) }
-    val shape = RoundedCornerShape(19.dp)
-    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-        BoxWithConstraints(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth().graphicsLayer {
+    val accent = Color(0xFF80FFEB)
+    val shape = RoundedCornerShape(24.dp)
+    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.widthIn(max = 440.dp).fillMaxWidth().graphicsLayer {
                 alpha = reveal.value
-                translationY = (1f - reveal.value) * 18.dp.toPx()
-                rotationX = 16f * (1f - reveal.value)
-            }.clip(shape).background(Brush.linearGradient(listOf(Color(0xFF003341), Color(0xFF001927),
-                Color(0xFF002F39)))).border(1.dp, PassMint, shape).semantics(mergeDescendants = true) {},
+                translationY = (1f - reveal.value) * 22.dp.toPx()
+                rotationX = 24f * (1f - reveal.value)
+                rotationZ = -5f * (1f - reveal.value)
+            }.clip(shape).background(Brush.linearGradient(listOf(Color(0xFF061823), Color(0xFF115964), Color(0xFF062439))))
+                .border(1.dp, accent.copy(alpha = .32f), shape),
         ) {
-            val width = maxWidth
-            PassWaves(Modifier.matchParentSize()) { reveal.value }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = width * .44f)
-                    .padding(start = width * .05f, end = width * .115f, top = 16.dp, bottom = 22.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 6.dp)) {
-                    BasicText(
-                        "Oceans", style = TextStyle(color = PassIvory, fontFamily = serif, fontStyle = FontStyle.Italic),
-                        autoSize = TextAutoSize.StepBased(24.sp, (width.value * .115f).coerceIn(28f, 54f).sp),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(width * .068f))
-                    BasicText(
-                        name, style = TextStyle(color = PassIvory, fontFamily = serif),
-                        autoSize = TextAutoSize.StepBased(17.sp, (width.value * .087f).coerceIn(22f, 40f).sp),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(number?.let { "#" + it.toString().padStart(6, '0') } ?: "Número pendiente",
-                        color = PassMint, fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp,
-                        fontSize = 14.sp, lineHeight = 19.sp)
+            Canvas(Modifier.matchParentSize()) {
+                val w = size.width
+                val h = size.height
+                drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .22f), Color.Transparent),
+                    center = Offset(.8f * w, h), radius = w * .58f), radius = w * .58f, center = Offset(.8f * w, h))
+                val path = Path()
+                repeat(22) { i ->
+                    val t = i / 21f
+                    path.reset()
+                    path.moveTo(0f, h * (.76f + .24f * t))
+                    path.cubicTo(w * .34f, h * (.92f - .13f * t), w * (.48f + .22f * reveal.value),
+                        h * (.34f + .28f * t), w, h * (.45f + .27f * t))
+                    drawPath(path, accent.copy(alpha = .20f + .32f * t), style = Stroke(.8.dp.toPx()))
                 }
-                OceansPortrait(avatar, Modifier.size(width * .30f).offset(y = 4.dp))
+                drawRect(Brush.horizontalGradient(listOf(OceanDeepInk.copy(alpha = .52f), Color.Transparent)))
             }
-            Text("PASE", Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp),
-                color = PassMint, fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 2.sp)
+            Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Oceans", Modifier.weight(1f),
+                        fontFamily = remember { FontFamily(Font(R.font.oceans_instrument_serif)) },
+                        fontSize = 34.sp, color = Color.White)
+                    Text("PASE", style = MaterialTheme.typography.labelMedium, letterSpacing = 3.sp, color = accent)
+                }
+                Spacer(Modifier.height(24.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = Color.White, fontSize = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(6.dp))
+                        Text(number?.let { "#" + it.toString().padStart(6, '0') } ?: "Número pendiente",
+                            color = accent, fontFamily = FontFamily.Monospace, fontSize = 15.sp)
+                    }
+                    Box(Modifier.size(88.dp).border(1.dp, accent, CircleShape).padding(4.dp)
+                        .clip(CircleShape).background(Color(0xFF0B293C)), contentAlignment = Alignment.Center) {
+                        if (avatar != null) OceanCover(avatar, Modifier.fillMaxSize())
+                        else Text(name.trim().take(1).uppercase(), fontSize = 32.sp, color = accent)
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PassWaves(modifier: Modifier, progress: () -> Float) {
-    val path = remember { Path() }
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val crest = .23f * (1f - progress())
-        val halo = Offset(.73f * w, .48f * h)
-        drawCircle(Brush.radialGradient(listOf(PassMint.copy(alpha = .23f), Color.Transparent),
-            halo, w * .33f), w * .33f, halo)
-        val ink = Brush.horizontalGradient(listOf(PassMint.copy(alpha = .36f),
-            Color(0xFF51DED5), Color(0xFFB0FFEA), Color(0xFF62F0D4)))
-        val stroke = Stroke(.55.dp.toPx())
-        repeat(30) { i ->
-            val t = i / 29f
-            path.reset()
-            path.moveTo(0f, h * (.87f + .17f * t))
-            path.cubicTo(w * .17f, h * (.71f + .17f * t), w * .22f, h * (1.18f - .04f * t),
-                w * .42f, h * (.81f + .14f * t))
-            path.cubicTo(w * (.64f + crest), h * (.19f + .50f * t), w * .68f,
-                h * (1.43f - .52f * t), w, h * (.30f + .48f * t))
-            drawPath(path, ink, alpha = .26f + .48f * t, style = stroke)
+internal fun PhotoPicker(account: OceansAccountViewModel) {
+    val owner = account.userId ?: return
+    var pendingOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val requested = pendingOwner
+        pendingOwner = null
+        if (requested != null && uri != null) account.updatePhoto(requested, uri)
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                pendingOwner = owner
+                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }, enabled = !account.busy) {
+                Text(if (account.portrait == null) "Elegir foto de perfil" else "Cambiar foto")
+            }
+            if (account.hasLocalPhoto) TextButton(onClick = { account.updatePhoto(owner, null) },
+                enabled = !account.busy) { Text("Quitar foto") }
         }
+        Text("Opcional · Solo en este dispositivo", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (account.photoError) Text("No se pudo actualizar la foto. Inténtalo de nuevo.",
+            color = MaterialTheme.colorScheme.error)
     }
 }

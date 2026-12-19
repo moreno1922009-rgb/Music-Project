@@ -1252,6 +1252,13 @@ interface DatabaseDao {
     @Query("SELECT * FROM song WHERE isLocal = 0 AND (inLibrary IS NOT NULL OR liked = 1 OR id IN (SELECT m.songId FROM playlist_song_map m JOIN playlist p ON m.playlistId = p.id WHERE (p.bookmarkedAt IS NOT NULL OR p.isLocal = 1) AND p.id NOT IN ('LP_LIKED', 'LP_DOWNLOADED'))) ORDER BY id")
     fun oceansLibrarySongs(): List<Song>
 
+    @Transaction
+    @Query("SELECT e.* FROM event e JOIN song s ON s.id = e.songId WHERE s.isLocal = 0 ORDER BY e.timestamp DESC, e.id DESC LIMIT 500")
+    fun oceansRecentEvents(): List<EventWithSong>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM event WHERE songId = :song AND timestamp = :at)")
+    fun oceansEventExists(song: String, at: Long): Boolean
+
     @Query("SELECT * FROM playlist WHERE bookmarkedAt IS NOT NULL OR isLocal = 1 ORDER BY id")
     fun oceansLibraryPlaylists(): List<PlaylistEntity>
 
