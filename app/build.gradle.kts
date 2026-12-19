@@ -21,40 +21,51 @@ plugins {
 }
 
 // Take both values from one source. A partial CI configuration must not borrow a developer's key.
-val urlKey = "OCEANS_SUPABASE_URL"
-val publicKey = "OCEANS_SUPABASE_PUBLISHABLE_KEY"
-val (rawUrl, rawKey) = listOf(
-    providers.environmentVariable(urlKey).orNull to providers.environmentVariable(publicKey).orNull,
-    providers.gradleProperty(urlKey).orNull to providers.gradleProperty(publicKey).orNull,
-    localProperties.getProperty(urlKey) to localProperties.getProperty(publicKey),
-).firstOrNull { (url, key) -> url != null || key != null } ?: (null to null)
-val oceansSupabaseUrl = rawUrl.orEmpty().trim().trimEnd('/')
-val oceansSupabaseKey = rawKey.orEmpty().trim()
-val cloudConfigured = oceansSupabaseUrl.isNotBlank() && oceansSupabaseKey.isNotBlank()
-require(
-    (oceansSupabaseUrl.isEmpty() && oceansSupabaseKey.isEmpty()) ||
-        (oceansSupabaseUrl.matches(Regex("https://[a-z0-9]+[.]supabase[.]co")) &&
-            oceansSupabaseKey.matches(Regex("sb_publishable_[A-Za-z0-9_-]+")))
-) { "Configura juntos OCEANS_SUPABASE_URL y OCEANS_SUPABASE_PUBLISHABLE_KEY en la misma fuente." }
+fun oceansConfig(prefix: String): Pair<String, String> {
+    val urlKey = "${prefix}_URL"
+    val publicKey = "${prefix}_PUBLISHABLE_KEY"
+    val (rawUrl, rawKey) = listOf(
+        providers.environmentVariable(urlKey).orNull to providers.environmentVariable(publicKey).orNull,
+        providers.gradleProperty(urlKey).orNull to providers.gradleProperty(publicKey).orNull,
+        localProperties.getProperty(urlKey) to localProperties.getProperty(publicKey),
+    ).firstOrNull { (url, key) -> url != null || key != null } ?: (null to null)
+    val url = rawUrl.orEmpty().trim().trimEnd('/')
+    val key = rawKey.orEmpty().trim()
+    require(
+        (url.isEmpty() && key.isEmpty()) ||
+            (url.matches(Regex("https://[a-z0-9]+[.]supabase[.]co")) &&
+                key.matches(Regex("sb_publishable_[A-Za-z0-9_-]+")))
+    ) { "Configura juntos $urlKey y $publicKey en la misma fuente." }
+    return url to key
+}
+
+val (oceansSupabaseUrl, oceansSupabaseKey) = oceansConfig("OCEANS_SUPABASE")
+val (productionUrl, productionKey) = oceansConfig("OCEANS_PRODUCTION")
+require(productionUrl.isEmpty() || (
+    productionUrl != "https://ffjpprapsjbbcesickea.supabase.co" &&
+    productionUrl != oceansSupabaseUrl && productionKey != oceansSupabaseKey
+)) { "Producción requiere un proyecto y una clave distintos de los de desarrollo." }
 
 val allowLocalPackage = providers.gradleProperty("oceans.allowLocalPackage").orNull == "true"
-val verifyOceansDistribution = tasks.register("verifyOceansDistribution") {
+fun distributionCheck(taskName: String, prefix: String, configured: Boolean) = tasks.register(taskName) {
     group = "verification"
-    val configured = cloudConfigured
     val local = allowLocalPackage
     doLast {
         check(configured || local) {
-            "Falta la configuración de Oceans Cloud para Fast o Release. Define OCEANS_SUPABASE_URL y " +
-                "OCEANS_SUPABASE_PUBLISHABLE_KEY en local.properties, Gradle o el entorno. " +
-                "Para una prueba sin conexión usa Debug o indica -Poceans.allowLocalPackage=true."
+            "Falta la configuración de Oceans Cloud. Define ${prefix}_URL y ${prefix}_PUBLISHABLE_KEY " +
+                "en local.properties, Gradle o el entorno. Para una prueba local usa Debug " +
+                "o indica -Poceans.allowLocalPackage=true."
         }
         if (!configured) logger.warn("Oceans se empaquetará en modo local por petición explícita.")
     }
 }
+val verifyOceansDistribution = distributionCheck("verifyOceansDistribution", "OCEANS_SUPABASE", oceansSupabaseUrl.isNotEmpty())
+val verifyOceansProduction = distributionCheck("verifyOceansProduction", "OCEANS_PRODUCTION", productionUrl.isNotEmpty())
+val distributionTask = Regex("(?:package|assemble|bundle|sign).*?(Fast|Release)(?:Bundle)?")
 tasks.configureEach {
-    if (name.matches(Regex("(package|assemble|bundle|sign).*?(Fast|Release)(Bundle)?"))) {
-        dependsOn(verifyOceansDistribution)
-    }
+    val variant = distributionTask.matchEntire(name)?.groupValues?.get(1)
+    if (variant == "Fast") dependsOn(verifyOceansDistribution)
+    if (variant == "Release") dependsOn(verifyOceansProduction)
 }
 
 extensions.configure<ApplicationExtension> {
@@ -282,6 +293,8 @@ extensions.configure<ApplicationExtension> {
 
     buildTypes {
         release {
+            buildConfigField("String", "OCEANS_SUPABASE_URL", "\"$productionUrl\"")
+            buildConfigField("String", "OCEANS_SUPABASE_PUBLISHABLE_KEY", "\"$productionKey\"")
             isMinifyEnabled = true
             isShrinkResources = true
             isCrunchPngs = true
@@ -309,6 +322,9 @@ extensions.configure<ApplicationExtension> {
         // on the device at once.
         create("profileable") {
             initWith(getByName("release"))
+            // Profiling is a development build even though it inherits release optimizations.
+            buildConfigField("String", "OCEANS_SUPABASE_URL", "\"$oceansSupabaseUrl\"")
+            buildConfigField("String", "OCEANS_SUPABASE_PUBLISHABLE_KEY", "\"$oceansSupabaseKey\"")
             applicationIdSuffix = ".profileable"
             isProfileable = true
             signingConfig = signingConfigs.getByName("debug")

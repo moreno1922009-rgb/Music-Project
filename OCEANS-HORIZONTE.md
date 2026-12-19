@@ -4,13 +4,22 @@ Esta hoja de ruta recoge lo acordado para Android y el estado conocido de Oceans
 
 ## Compilación de Android en la rama `1.0.0`
 
-Cada desarrollador puede guardar `OCEANS_SUPABASE_URL` y `OCEANS_SUPABASE_PUBLISHABLE_KEY` en su propio `local.properties`, excluido de Git. Usa la URL HTTPS y la clave publicable del mismo proyecto. No hace falta compartir contraseñas ni claves de administración.
+Cada desarrollador puede usar su propio `local.properties`, excluido de Git. Usa la URL HTTPS y la clave publicable del mismo proyecto. Las contraseñas y las claves de administración quedan fuera de la app.
 
-Gradle elige la primera fuente que contenga alguna de las dos variables y exige el par completo. El orden es entorno, propiedades de Gradle y archivo local.
+| Variante | URL y clave publicable | Verificación antes de empaquetar |
+| --- | --- | --- |
+| Debug, Fast y Profileable | `OCEANS_SUPABASE_URL` y `OCEANS_SUPABASE_PUBLISHABLE_KEY` | `./gradlew :app:verifyOceansDistribution` para Fast |
+| Release | `OCEANS_PRODUCTION_URL` y `OCEANS_PRODUCTION_PUBLISHABLE_KEY` | `./gradlew :app:verifyOceansProduction` |
 
-- `./gradlew :app:verifyOceansDistribution` comprueba la presencia y el formato de ambos valores sin contactar al servidor.
-- Fast y Release ejecutan esta comprobación antes de empaquetar. Para una prueba local intencionada sin estas variables, usa Debug o añade `-Poceans.allowLocalPackage=true` a la compilación.
-- Antes de publicar, confirma el acceso real en el APK instalado y prueba la actualización sobre el paquete anterior con la misma firma. El control de configuración no comprueba esos dos pasos.
+Gradle busca cada par en el entorno, las propiedades de Gradle y el archivo local, en ese orden. La primera fuente que defina alguno de los valores debe aportar el par completo. Release nunca hereda los valores de desarrollo. Gradle rechaza la URL de pruebas conocida y que se reutilice la URL o la clave entre los dos entornos configurados.
+
+Las verificaciones funcionan sin red. Comprueban el formato y la separación local de los valores. Para probar sin credenciales, usa Debug o añade `-Poceans.allowLocalPackage=true` únicamente en pruebas locales. Antes de distribuir Release, verifica el proyecto de producción, el acceso público de Google y los enlaces de regreso a Android `app.oceans.music.next://auth/callback` y `app.oceans.music.next://auth/recovery`. Fast y Debug usan sus propios identificadores de aplicación.
+
+### Biblioteca y restauración
+
+Al importar un ZIP, Oceans pausa la sincronización automática de la biblioteca hasta que el usuario confirme la cuenta en **Sincronizar biblioteca** y la combinación se complete. La pausa se conserva al reiniciar. El modo sin conexión también pausa la sincronización de la biblioteca.
+
+Con la app activa y la biblioteca vinculada, el temporizador programa una comprobación cada 90 segundos. Los cambios locales se agrupan y el proceso automático espera 10 segundos después de un éxito o 90 después de un fallo. Cada sincronización puede requerir varias solicitudes. Para estimar el coste real hay que incluir también la actividad de Together y Connect.
 
 ## 1. Oceans Cloud
 

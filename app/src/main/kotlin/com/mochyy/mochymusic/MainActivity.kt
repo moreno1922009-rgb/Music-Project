@@ -707,15 +707,18 @@ class MainActivity : ComponentActivity() {
                 val account: com.mochyy.mochymusic.account.OceansAccountViewModel =
                     androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = this@MainActivity)
                 val linkedUser = account.userId
-                LaunchedEffect(linkedUser, database) {
-                    if (!account.localOnly && linkedUser != null && !isTelevision()) {
+                val tastePrefs by this@MainActivity.applicationContext.dataStore.data.collectAsState(initial = null)
+                val allowLibrarySync = tastePrefs != null &&
+                    tastePrefs?.get(com.mochyy.mochymusic.constants.OfflineModeKey) != true &&
+                    !account.restoredLibraryPending && account.linkedLibraryUser == linkedUser
+                LaunchedEffect(linkedUser, database, allowLibrarySync) {
+                    if (allowLibrarySync && !account.localOnly && linkedUser != null && !isTelevision()) {
                         this@MainActivity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                             account.watchLibrary(database, linkedUser)
                         }
                     }
                 }
                 val oceansHandoff = com.mochyy.mochymusic.ui.oceans.rememberOceansHandoff(account, playerConnection)
-                val tastePrefs by this@MainActivity.applicationContext.dataStore.data.collectAsState(initial = null)
                 val tasteReady = remember(tastePrefs, account.userId) {
                     tastePrefs?.let {
                         it[com.mochyy.mochymusic.ui.oceans.tasteLaterKey(account.userId)] == true ||
@@ -1468,19 +1471,26 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (importSharedAudio(intent)) return
+        val openedLink = intent.action == Intent.ACTION_VIEW && intent.data != null
         val uri = intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri() ?: return
         intent.data = null
         intent.removeExtra(Intent.EXTRA_TEXT)
+        // Shared text is for music links. Only a direct Android return may complete a sign-in.
+        if (uri.scheme == BuildConfig.APPLICATION_ID && uri.encodedAuthority == "auth" && !openedLink) return
         if (uri.scheme == BuildConfig.APPLICATION_ID && uri.encodedAuthority == "auth" && uri.encodedPath == "/recovery") {
             if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
-                oceansRecoveryCode = uri.getQueryParameter("code")?.takeIf { it.length in 1..512 } ?: ""
+                oceansRecoveryCode = com.mochyy.mochymusic.account.returnedAuthCode(
+                    uri.getQueryParameters("code"), uri.getQueryParameter("error") != null
+                )
                 navController.navigate(com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) { launchSingleTop = true }
             }
             return
         }
         if (uri.scheme == BuildConfig.APPLICATION_ID && uri.encodedAuthority == "auth" && uri.encodedPath == "/callback") {
             if (com.mochyy.mochymusic.account.OceansSupabase.configured) {
-                oceansGoogleCode = uri.getQueryParameter("code")?.takeIf { it.length in 1..512 } ?: ""
+                oceansGoogleCode = com.mochyy.mochymusic.account.returnedAuthCode(
+                    uri.getQueryParameters("code"), uri.getQueryParameter("error") != null
+                )
                 val current = navController.currentDestination?.route
                 if (current != com.mochyy.mochymusic.ui.oceans.OceansWelcomeRoute &&
                     current != com.mochyy.mochymusic.ui.oceans.OceansAccountRoute) {

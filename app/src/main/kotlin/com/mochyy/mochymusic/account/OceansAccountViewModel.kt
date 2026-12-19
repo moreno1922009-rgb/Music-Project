@@ -52,6 +52,11 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
     var librarySyncStatus by mutableStateOf<String?>(null)
         private set
 
+    private val libraryConsent = LibrarySyncConsent(app.noBackupFilesDir)
+    var restoredLibraryPending by mutableStateOf(false)
+        private set
+    var linkedLibraryUser by mutableStateOf<String?>(null)
+        private set
     private val libraryLock = Mutex()
     private val libraryOwner = AtomicFile(File(app.noBackupFilesDir, "oceans-library-owner"))
 
@@ -68,28 +73,39 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         val edits = database.oceansLibraryChanges().map { Unit }.debounce(2500L)
         merge(retry, edits).conflate().collect {
             while (busy && userId == id) delay(500)
-            if (userId != id) return@collect
-            val linked = withContext(Dispatchers.IO) {
-                runCatching { libraryOwner.readFully().decodeToString() }.getOrNull() == id
-            }
-            if (linked) synchronizeLibrary(database, id)
+            if (userId != id || linkedLibraryUser != id || restoredLibraryPending) return@collect
+            // Conflate edits during the cooldown. A manual confirmation never waits for this timer.
+            val saved = synchronizeLibrary(database, id)
+            delay(if (saved) 10_000L else 90_000L)
         }
     }
 
-    fun syncLibrary(database: MusicDatabase) = perform {
-        val id = userId ?: return@perform
+    fun syncLibrary(database: MusicDatabase, confirmedUser: String) = perform {
+        val id = userId?.takeIf { it == confirmedUser } ?: return@perform
         librarySyncStatus = "Sincronizando biblioteca…"
-        synchronizeLibrary(database, id)
+        synchronizeLibrary(database, id, confirmed = true)
     }
 
-    private suspend fun synchronizeLibrary(database: MusicDatabase, id: String) = libraryLock.withLock {
+    private suspend fun synchronizeLibrary(database: MusicDatabase, id: String, confirmed: Boolean = false) = libraryLock.withLock {
+        if (restoredLibraryPending && !confirmed) return@withLock false
+        var saved = false
         val result = try {
-            val active = activeSession(id) ?: return@withLock
+            val active = activeSession(id) ?: return@withLock false
             when (OceansLibrarySync.sync(getApplication<Application>(), database, active)) {
-                OceansLibrarySync.Result.Saved -> "Biblioteca al día"
+                OceansLibrarySync.Result.Saved -> {
+                    if (confirmed && restoredLibraryPending && userId == id) {
+                        withContext(Dispatchers.IO) { libraryConsent.recordSuccessfulMerge() }
+                        restoredLibraryPending = false
+                    }
+                    if (userId == id) linkedLibraryUser = id
+                    saved = true
+                    "Biblioteca al día"
+                }
                 OceansLibrarySync.Result.DifferentAccount ->
                     "La biblioteca de este dispositivo está vinculada a otra Cuenta Oceans."
-                OceansLibrarySync.Result.Conflict -> "Cambios pendientes. Oceans volverá a intentarlo."
+                OceansLibrarySync.Result.Conflict -> if (restoredLibraryPending || linkedLibraryUser != id)
+                    "La biblioteca cambió. Confirma de nuevo la sincronización."
+                else "Cambios pendientes. Oceans volverá a intentarlo."
             }
         } catch (e: CancellationException) {
             throw e
@@ -97,6 +113,7 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
             "Sincronización pendiente. Tu biblioteca local se conserva."
         }
         if (userId == id) librarySyncStatus = result
+        saved
     }
 
     var tasteSyncStatus by mutableStateOf<String?>(null)
@@ -334,6 +351,8 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
         number = null
         tasteSyncStatus = null
         librarySyncStatus = null
+        linkedLibraryUser = null
+        restoredLibraryPending = false
         page = Page.SignIn
         if (previous != null) {
             try {
@@ -348,6 +367,10 @@ internal class OceansAccountViewModel(app: Application) : AndroidViewModel(app) 
 
     private suspend fun openSession(active: OceansSupabase.Session) {
         storeEncrypted(file, active.refresh, domain)
+        restoredLibraryPending = withContext(Dispatchers.IO) { libraryConsent.needsConfirmation() }
+        linkedLibraryUser = withContext(Dispatchers.IO) {
+            runCatching { libraryOwner.readFully().decodeToString() }.getOrNull()?.takeIf { it == active.userId }
+        }
         session = active
         userId = active.userId
         displayName = active.displayName ?: active.email.substringBefore("@")

@@ -8,6 +8,7 @@ import android.content.Intent
 import android.util.Log
 import androidx.datastore.preferences.core.edit
 import com.mochyy.mochymusic.MainActivity
+import com.mochyy.mochymusic.account.LibrarySyncConsent
 import com.mochyy.mochymusic.db.InternalDatabase
 import com.mochyy.mochymusic.markOnboardedOnThisInstall
 import com.mochyy.mochymusic.playback.MusicService
@@ -108,6 +109,8 @@ object TransferRestore {
             val json = JSONObject(settings.readText())
             runBlocking { context.dataStore.edit { TransferArchive.jsonIntoPreferences(json, it) } }
         }
+        // Pause automatic merges before the swap, including if the process stops mid-restore.
+        LibrarySyncConsent(context.noBackupFilesDir).requireAfterImport()
         replaceDatabase(context.getDatabasePath(InternalDatabase.DB_NAME), File(staging, TransferArchive.LibraryEntry))
         // A restored snapshot is not a sequence of removals made on this device.
         // The next sync must merge it with the cloud, retaining the account binding.

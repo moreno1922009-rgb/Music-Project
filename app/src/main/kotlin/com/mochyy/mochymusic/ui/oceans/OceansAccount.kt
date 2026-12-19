@@ -4,6 +4,8 @@ import android.util.Patterns
 import com.mochyy.mochymusic.LocalDatabase
 import androidx.datastore.preferences.core.edit
 import com.mochyy.mochymusic.utils.dataStore
+import com.mochyy.mochymusic.constants.OfflineModeKey
+import com.mochyy.mochymusic.utils.rememberPreference
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.Animatable
@@ -45,16 +47,22 @@ internal fun OceansAccount(
     val prefs = androidx.compose.ui.platform.LocalContext.current.applicationContext.dataStore
     val scope = rememberCoroutineScope()
     val database = LocalDatabase.current
-    var confirmLibrarySync by remember { mutableStateOf(false) }
-    if (confirmLibrarySync) {
+    val offline by rememberPreference(OfflineModeKey, false)
+    val syncUser = vm.userId
+    var confirmLibrarySync by remember(syncUser, offline) { mutableStateOf(false) }
+    if (confirmLibrarySync && syncUser != null && !offline) {
         AlertDialog(
             onDismissRequest = { confirmLibrarySync = false },
             title = { Text("Sincronizar mi biblioteca") },
-            text = { Text("Tus canciones en línea, favoritos y playlists se combinarán con esta cuenta. Oceans sincronizará los cambios mientras uses la app. Los archivos locales se quedan en este dispositivo.") },
+            text = {
+                val profile = vm.displayName ?: "tu cuenta"
+                val source = if (vm.restoredLibraryPending) "la biblioteca del ZIP restaurado" else "tu biblioteca local"
+                Text("Se combinará $source con la cuenta de $profile. Oceans sincronizará los cambios mientras uses la app. Los archivos locales se quedan en este dispositivo.")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLibrarySync = false
-                    vm.syncLibrary(database)
+                    vm.syncLibrary(database, syncUser)
                 }) { Text("Sincronizar") }
             },
             dismissButton = {
@@ -159,8 +167,13 @@ internal fun OceansAccount(
                             include = it
                         }, "Últimas 500 escuchas en línea al sincronizar la biblioteca. Desactivar conserva la copia en la nube.")
                     }
-                    OceanRow("Biblioteca de cuenta", vm.librarySyncStatus ?: "Combina tu biblioteca local con la de tu cuenta.")
-                    TextButton(onClick = { confirmLibrarySync = true }, enabled = !vm.busy) {
+                    OceanRow("Biblioteca de cuenta", when {
+                        offline -> "Sincronización pausada por el modo sin conexión."
+                        vm.restoredLibraryPending -> "La biblioteca restaurada requiere tu confirmación para volver a sincronizarse."
+                        else -> vm.librarySyncStatus ?: "Combina tu biblioteca local con la de tu cuenta."
+                    })
+                    if (vm.restoredLibraryPending && !offline) vm.librarySyncStatus?.let { Text(it) }
+                    TextButton(onClick = { confirmLibrarySync = true }, enabled = !vm.busy && !offline) {
                         Text("Sincronizar biblioteca")
                     }
                 }
