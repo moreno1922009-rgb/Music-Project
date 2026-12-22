@@ -1,0 +1,165 @@
+name: Oceans 1.0.0 verification
+
+on:
+  push:
+    branches: ['1.0.0']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oceans-100-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/1.0.0'
+    name: Test and verify ${{ matrix.abi }} (guest debug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # No project credentials or official signing keys. This workflow never publishes APKs.
+    env:
+      OCEANS_SUPABASE_URL: ''
+      OCEANS_SUPABASE_PUBLISHABLE_KEY: ''
+      OCEANS_PRODUCTION_URL: ''
+      OCEANS_PRODUCTION_PUBLISHABLE_KEY: ''
+      OCEANS_TABLET_PREVIEW: 'false'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - abi: arm64
+            tasks: ':app:compileArm64FossDebugKotlin :app:assembleArm64FossDebug'
+            expected_abis: arm64-v8a
+          - abi: universal
+            tasks: ':app:assembleUniversalFossDebug'
+            expected_abis: arm64-v8a,armeabi-v7a,x86,x86_64
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: false
+      - name: Use the installed SDK command line tools
+        run: |
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Generate the runner debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ -f "$HOME/.android/debug.keystore" ]; then exit 0; fi
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+      - name: Prepare project toolchain for the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/oceans-repositories.init.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement.resolutionStrategy.eachPlugin {
+                  if (requested.id.id == "com.google.dagger.hilt.android" && requested.version) {
+                      useModule("com.google.dagger:hilt-android-gradle-plugin:" + requested.version)
+                  } else if (requested.id.id == "com.google.protobuf" && requested.version) {
+                      useModule("com.google.protobuf:protobuf-gradle-plugin:" + requested.version)
+                  }
+              }
+              settings.pluginManagement.repositories {
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+          }
+          beforeProject { project ->
+              project.buildscript.repositories {
+                  google()
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+              }
+          }
+          GRADLE
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
+            if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+              sdkmanager --install 'platforms;android-37.0'
+            fi
+            cp -a "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+            rm -f "$ANDROID_HOME/platforms/android-37/package.xml"
+            sed -i 's/^AndroidVersion.ApiLevel=37\.0$/AndroidVersion.ApiLevel=37/' "$ANDROID_HOME/platforms/android-37/source.properties"
+          fi
+      - name: Build and verify Oceans CI
+        env:
+          ABI: ${{ matrix.abi }}
+          BUILD_TASKS: ${{ matrix.tasks }}
+          EXPECTED_ABIS: ${{ matrix.expected_abis }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a tasks <<< "$BUILD_TASKS"
+          success=false
+          for attempt in 1 2 3; do
+            if ./gradlew "${tasks[@]}" -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary > "$RUNNER_TEMP/oceans-gradle.log" 2>&1; then
+              success=true
+              break
+            fi
+            if ! grep -Eq "status code 429|Too Many Requests|status code 503|Read timed out|Connection reset" "$RUNNER_TEMP/oceans-gradle.log" || [[ "$attempt" == 3 ]]; then break; fi
+            echo "::warning::Transient dependency download failure; retry $attempt"
+            sleep "$((attempt * 30))"
+          done
+          if [[ "$success" == true ]]; then
+            tail -n 30 "$RUNNER_TEMP/oceans-gradle.log"
+          else
+            grep -m 40 -E '^e: |^FAILURE:|^\* What went wrong:|^> |Caused by:|No space left|OutOfMemory' "$RUNNER_TEMP/oceans-gradle.log" || true
+            tail -c 24000 "$RUNNER_TEMP/oceans-gradle.log" | tail -n 80
+            exit 1
+          fi
+          mapfile -t apks < <(find "app/build/outputs/apk/${ABI}Foss/debug" -maxdepth 1 -name "*.apk" -type f)
+          [[ "${#apks[@]}" == 1 ]] || { echo "::error::Expected exactly one debug APK"; exit 1; }
+          apk="${apks[0]}"
+          test -s "$apk"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          aapt="$(dirname "$signer")/aapt"
+          test -x "$signer"
+          test -x "$aapt"
+          "$signer" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/signature.txt"
+          cat "$RUNNER_TEMP/signature.txt"
+          grep -Eq '^Number of signers:[[:space:]]*1$' "$RUNNER_TEMP/signature.txt"
+          expected=$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android | sha256sum | cut -d ' ' -f1)
+          actual=$(awk '/^(Signer #[0-9]+|V[0-9]+([.][0-9]+)? Signer( #[0-9]+)?):?[[:space:]]+certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/signature.txt" | tr '[:upper:]' '[:lower:]' | sort -u)
+          [[ "$actual" == "$expected" ]] || { echo "::error::APK does not match the temporary debug certificate"; exit 1; }
+          "$aapt" dump badging "$apk" | sed -n '/^package:/p; /^application-label:/p; /^native-code:/p'
+          "$aapt" dump badging "$apk" | grep -F "package: name='app.oceans.music.next.debug' versionCode='102' versionName='1.0.0'"
+          test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/[^/]+\/[^/]+\.so$/ {print $2}' | sort -u | paste -sd,)" = "$EXPECTED_ABIS"
+          sha256sum "$apk"
+          echo "Verified ${ABI} debug package, version 1.0.0 (102) and temporary signature. No APK published." >> "$GITHUB_STEP_SUMMARY"
+      - name: Run Oceans regression tests
+        if: matrix.abi == 'arm64'
+        run: |
+          ./gradlew :app:testArm64FossDebugUnitTest \
+            --tests 'com.mochyy.mochymusic.account.*' \
+            --tests 'com.mochyy.mochymusic.ui.oceans.*' \
+            --tests 'com.mochyy.mochymusic.playback.queues.OceansGenreTest' \
+            --tests 'com.mochyy.mochymusic.playback.queues.YouTubeQueueRadioTest' \
+            --tests 'com.mochyy.mochymusic.core.updater.PinnedUpdateTest' \
+            --tests 'com.mochyy.mochymusic.importer.transfer.TransferPrivacyTest' \
+            -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain
+
+      - name: Upload only test results and diagnostics (not APKs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Oceans-1.0.0-verification-${{ matrix.abi }}
+          path: |
+            ${{ runner.temp }}/oceans-gradle.log
+            ${{ runner.temp }}/signature.txt
+            app/build/test-results/testArm64FossDebugUnitTest/*.xml
+          if-no-files-found: warn
+          retention-days: 7
