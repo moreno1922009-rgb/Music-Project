@@ -15,9 +15,14 @@ class OceansTasteTest {
         assertTrue(OceansTaste(artists.take(3), genres).complete)
     }
 
-    @Test fun smallerSelectionsStayOnDevice() {
-        for (count in 3..4) assertFalse(OceansTaste(artists.take(count), genres).canSync)
-        assertFalse(OceansTaste(artists.take(4) + artists.first(), genres).canSync)
-        assertTrue(OceansTaste(artists, genres).canSync)
+    @Test fun cloudAcceptsThreeOrMoreDistinctArtistsAndGenres() {
+        for (count in 3..5) assertTrue(OceansTaste(artists.take(count), genres).canSync)
+        assertFalse(OceansTaste(artists.take(2), genres).canSync)
+        assertFalse(OceansTaste(artists, genres.take(2)).canSync)
+    }
+
+    @Test fun cloudRejectsDuplicateSelections() {
+        assertFalse(OceansTaste(artists.take(3) + artists.first(), genres).canSync)
+        assertFalse(OceansTaste(artists, genres + genres.first()).canSync)
     }
 }

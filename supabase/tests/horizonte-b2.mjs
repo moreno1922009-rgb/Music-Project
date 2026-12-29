@@ -15,13 +15,12 @@ await db.exec(`
   create role anon;
   create role authenticated;
   create schema auth;
-  create table auth.users (id uuid primary key);
-  create schema oceans_private;
+  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  insert into auth.users values ('${userA}'), ('${userB}');
+  insert into auth.users values ('${userA}', 'a@example.invalid', now()), ('${userB}', 'b@example.invalid', now());
 `)
-for (const migration of ['202612110001_oceans_library_snapshots.sql','202612110002_oceans_playback_handoff.sql']) {
+for (const migration of ['202612080001_oceans_pass.sql','202612090001_oceans_music_tastes.sql','202612110001_oceans_library_snapshots.sql','202612110002_oceans_playback_handoff.sql']) {
   await db.exec(await readFile(repo + migration, 'utf8'))
 }
 async function actingAs(user) {
@@ -33,9 +32,49 @@ async function call(expression, args = []) {
   const result = await db.query('select ' + expression + ' as result', args)
   return result.rows[0].result
 }
+const artists = Array.from({length: 5}, (_, i) => ({id: 'artist' + i, title: 'Artist ' + i}))
+const genres = ['Rock', 'Pop', 'Salsa']
+const saveTaste = (a, g = genres) => call('public.oceans_save_taste($1,$2)', [JSON.stringify(a),JSON.stringify(g)])
+const readTaste = () => call('public.oceans_read_taste()')
+await actingAs(userA)
+const passBefore = await call('public.oceans_my_pass()')
+assert.ok(passBefore)
+await saveTaste(artists)
+await assert.rejects(() => saveTaste(artists.slice(0,3)))
+await db.exec('reset role')
 const sql = await readFile(repo+'202612190001_oceans_horizonte_b2.sql','utf8')
 await db.exec(sql)
 await db.exec(sql)
+await db.exec(await readFile(repo+'20261229015157_oceans_three_artist_taste.sql','utf8'))
+const tables = (await db.query(`select tablename, rowsecurity,
+  has_table_privilege('anon',format('%I.%I',schemaname,tablename),'SELECT, INSERT, UPDATE, DELETE') as anon_access,
+  has_table_privilege('authenticated',format('%I.%I',schemaname,tablename),'SELECT, INSERT, UPDATE, DELETE') as auth_access
+  from pg_tables where schemaname='oceans_private'`)).rows
+assert.equal(tables.length,11)
+assert.ok(tables.every(t => t.rowsecurity && !t.anon_access && !t.auth_access))
+const endpoints = (await db.query(`select p.proname,
+  has_function_privilege('anon',p.oid,'EXECUTE') as anon_access,
+  has_function_privilege('authenticated',p.oid,'EXECUTE') as auth_access
+  from pg_proc p join pg_namespace n on p.pronamespace=n.oid
+  where n.nspname='public' and p.proname like 'oceans_%'`)).rows
+assert.equal(endpoints.length,10)
+assert.ok(endpoints.every(e => !e.anon_access && e.auth_access))
+
+await actingAs(userA)
+assert.equal(await call('public.oceans_my_pass()'),passBefore)
+assert.deepEqual(await readTaste(),{artists,genres})
+await saveTaste(artists.slice(0,3))
+assert.deepEqual(await readTaste(),{artists:artists.slice(0,3),genres})
+await assert.rejects(() => saveTaste(artists.slice(0,2)))
+await assert.rejects(() => saveTaste(artists.slice(0,3),genres.slice(0,2)))
+await assert.rejects(() => saveTaste([...artists.slice(0,3),artists[0]]))
+await assert.rejects(() => saveTaste(artists.slice(0,3),[...genres,genres[0]]))
+await actingAs(userB)
+assert.equal(await readTaste(),null)
+await actingAs('')
+await assert.rejects(() => readTaste())
+await assert.rejects(() => saveTaste(artists.slice(0,3)))
+
 const together=(op,args={})=>call('public.oceans_together($1,$2)',[op,JSON.stringify(args)])
 const poll=(device,target=null,cmd=null)=>call("public.oceans_connect($1,'android',null,$2,$3)",[device,target,cmd])
 await actingAs('')

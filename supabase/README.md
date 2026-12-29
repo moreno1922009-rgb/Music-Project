@@ -41,3 +41,7 @@ Aplica `migrations/202612110002_oceans_playback_handoff.sql` en el mismo proyect
 3. Cambia la contraseña desde el enlace y cierra la app. Comprueba que la sesión se puede restaurar y que el número sigue siendo el mismo.
 4. Comprueba que una llamada sin sesión a `oceans_my_pass()` no obtiene datos y que los roles anónimo y autenticado no tienen acceso directo a la tabla.
 5. Borra una cuenta desechable de desarrollo desde el panel. Verifica que un registro posterior recibe un número nuevo.
+
+## Actualización de Oceans 1.0.0
+
+En un proyecto que ya tiene las cuatro migraciones de diciembre, comprueba primero el esquema y conserva una copia de seguridad. Aplica las migraciones pendientes en orden: `202612190001_oceans_horizonte_b2.sql` (Together y Connect) y `20261229015157_oceans_three_artist_taste.sql` (sincronización con tres artistas y tres géneros). No vuelvas a ejecutar las migraciones antiguas sobre tablas existentes. La segunda actualización conserva las preferencias previas y los mismos permisos. Actualiza el servidor antes de distribuir la APK 1.0.0 para que pueda sincronizar selecciones de tres artistas.

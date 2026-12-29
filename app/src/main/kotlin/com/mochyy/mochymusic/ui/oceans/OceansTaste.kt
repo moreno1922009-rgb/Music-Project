@@ -37,8 +37,9 @@ internal fun genreKey(user: String?) = stringPreferencesKey("oceans_taste_genres
 internal val tasteJson = Json { ignoreUnknownKeys = true }
 internal data class OceansTaste(val artists: List<ArtistItem> = emptyList(), val genres: List<String> = emptyList()) {
     val complete get() = artists.distinctBy { it.id }.size >= 3 && genres.distinct().size >= 3
-    // The existing Cloud contract requires at least five distinct artists.
-    val canSync get() = complete && artists.distinctBy { it.id }.size >= 5
+    // Keep the local selection within the same cardinality rules as Cloud.
+    val canSync get() = complete && artists.size in 3..30 && genres.size in 3..24 &&
+        artists.distinctBy { it.id }.size == artists.size && genres.distinct().size == genres.size
 }
 internal fun readOceansTaste(prefs: Preferences, user: String?) = OceansTaste(
     runCatching { tasteJson.decodeFromString<List<ArtistItem>>(prefs[artistKey(user)] ?: "[]") }.getOrDefault(emptyList()),
@@ -140,7 +141,7 @@ internal fun OceansTasteScreen(nav: NavController, account: OceansAccountViewMod
                 }
             }
             if (!account.localOnly && choice.complete && !choice.canSync) {
-                Text("Tus gustos se guardarán en este dispositivo. Para sincronizarlos con Cloud elige 5 artistas.",
+                Text("Tus gustos se guardarán en este dispositivo. Revisa que no haya selecciones repetidas.",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
             }
             Button(onClick = {
