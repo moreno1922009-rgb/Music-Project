@@ -31,6 +31,8 @@ function newer(a,b) {
   }
   const [aBeta, aPatch] = revision(a)
   const [bBeta, bPatch] = revision(b)
+  const aTrial = isTrial(a), bTrial = isTrial(b)
+  if (aTrial !== bTrial) return !aTrial
   return aBeta !== bBeta ? aBeta > bBeta : aPatch > bPatch
 }
 function isTrial(title) {
@@ -56,6 +58,7 @@ function mergeBuilds(rows, releases) {
   return combined
 }
 const fallback = android + "\n" + [
+  "| **v1.0.0 · Oceans** | [APK universal](https://github.com/moreno1922009-rgb/Music-Project/releases/download/v1.0.0/Oceans-1.0.0-universal.apk) | Versión oficial de producción: Pase, personalización, amigos, Together y recomendaciones mejoradas. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/832a80dbca217f9dbd129cd493de83830d0fd670) |",
   "| **v1.0.0-B2 · Oceans Prueba Cloud** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/42054c185738d4151e56a406949c7c6c901c8893/Oceans-Prueba-1.0.0-B2-universal.apk) | Horizonte con historial opcional, control remoto, salas, playlists colaborativas y mejoras del actualizador. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/0a46fd83353c02c26b7170de11c3afae16492fe3) |",
   "| **v1.0.0-B1 · Oceans Prueba Cloud** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/b5f5adead92b7c535e44941454c7391e09f33601/Oceans-Prueba-1.0.0-B1-universal.apk) | Horizonte con Pase, biblioteca en Supabase, mixes y temas por QR. Google requiere una cuenta de prueba autorizada. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/021eaefc0ccb4e0278490480f8547bd0355b5b43) |",
   "| **v0.9.0 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e39a230d869ec9f6719a12e8944836ba20625467/Oceans-Prueba-0.9.0-universal.apk) | Oceans Flow opcional, recomendaciones locales, búsqueda ampliada, sesión privada e intro Perla. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/71791186c5d4ec189f930e76d5b7112b2852975d) |",
@@ -94,7 +97,9 @@ function renderDownloads() {
   const version = newest.title.split(' ')[0]
   document.querySelector('[data-version]').textContent = version
   document.querySelector('[data-channel]').textContent = trial ? 'Versión de prueba' : 'Última versión'
-  const warning = current.title.startsWith('v1.0.0-B2 ')
+  const warning = current.title.startsWith('v1.0.0 ')
+    ? 'Android 7 o posterior · APK universal de producción. Si tienes Oceans Prueba (Fast), conserva esa instalación y exporta tu biblioteca: 1.0.0 se instala aparte.'
+    : current.title.startsWith('v1.0.0-B2 ')
     ? 'Android 7 o posterior · Google requiere una cuenta de prueba autorizada. Desde B1, guarda una copia de tu biblioteca y abre la APK para actualizar. Si Android pide desinstalar, cancela.'
     : current.title.startsWith('v1.0.0-B1 ')
     ? 'Android 7 o posterior · Beta con Supabase. Google requiere una cuenta de prueba autorizada. Guarda una copia de tu biblioteca antes de instalar.'

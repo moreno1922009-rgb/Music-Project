@@ -1,5 +1,7 @@
 # Oceans para Android
 
+**[Descargar Oceans 1.0.0 · APK universal · 45,1 MiB](https://github.com/moreno1922009-rgb/Music-Project/releases/download/v1.0.0/Oceans-1.0.0-universal.apk)** · [Publicación y SHA-256](https://github.com/moreno1922009-rgb/Music-Project/releases/tag/v1.0.0)
+
 **[Descargar Oceans Prueba 1.0.0 B2 Cloud · APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/42054c185738d4151e56a406949c7c6c901c8893/Oceans-Prueba-1.0.0-B2-universal.apk)** · [SHA-256](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/42054c185738d4151e56a406949c7c6c901c8893/Oceans-1.0.0-B2-SHA256.txt)
 
 **[Descargar Oceans Prueba 1.0.0 B1 Cloud · APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/b5f5adead92b7c535e44941454c7391e09f33601/Oceans-Prueba-1.0.0-B1-universal.apk)** · [SHA-256](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/b5f5adead92b7c535e44941454c7391e09f33601/Oceans-1.0.0-B1-SHA256.txt)
@@ -26,7 +28,12 @@ Oceans reúne tus canciones, favoritos y playlists en una biblioteca local. Pued
 
 ## Descargas de Oceans para Android
 
-**Última versión de prueba · Oceans Prueba 1.0.0 B2 Cloud**. APK universal para Android 7 o posterior, incluido ARM64. Mantiene el paquete `app.oceans.music.next.fast` y la firma de B1. El código de versión sube a 101.
+**Versión oficial · Oceans 1.0.0**. APK universal de producción (Android 7 o posterior), paquete `app.oceans.music.next`, código de versión 102. Firma existente conservada y validación automática completada. [Notas de versión](https://github.com/moreno1922009-rgb/Music-Project/releases/tag/v1.0.0).
+
+- Desde Oceans Prueba 0.9.0 o las betas Cloud con paquete `app.oceans.music.next.fast`, exporta la biblioteca y conserva la instalación anterior: la versión oficial se instala aparte. No desinstales la versión anterior para forzar una actualización.
+- SHA-256: `6f92d092f29f4567c47dc409e28b8fb08044f7a50fd9ec22aebb29d858647e27`.
+
+**Versión de prueba anterior · Oceans Prueba 1.0.0 B2 Cloud**. APK universal para Android 7 o posterior, incluido ARM64. Mantiene el paquete `app.oceans.music.next.fast` y la firma de B1. El código de versión sube a 101.
 
 - Para pasar de B1 a B2, guarda una copia de tu biblioteca, descarga la APK y pulsa **Actualizar**. Si Android pide desinstalar, cancela. B2 reconoce las próximas APK enlazadas a un commit del repositorio.
 - En **Ajustes → Oceans Together** puedes seguir perfiles, crear una playlist colaborativa e invitar a otras personas por código. Mantén abierta la sala para escuchar en grupo.
@@ -49,6 +56,7 @@ En **Ajustes → Personalización** puedes recorrer estilos de reproductor, comp
 
 | Versión | APK | Cambios y código correspondiente |
 | --- | --- | --- |
+| **v1.0.0 · Oceans** | [APK universal](https://github.com/moreno1922009-rgb/Music-Project/releases/download/v1.0.0/Oceans-1.0.0-universal.apk) | Versión oficial de producción: Pase, personalización, amigos, Together y recomendaciones mejoradas. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/832a80dbca217f9dbd129cd493de83830d0fd670) |
 | **v1.0.0-B2 · Oceans Prueba Cloud** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/42054c185738d4151e56a406949c7c6c901c8893/Oceans-Prueba-1.0.0-B2-universal.apk) | Horizonte con historial opcional, control remoto, salas, playlists colaborativas y mejoras del actualizador. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/0a46fd83353c02c26b7170de11c3afae16492fe3) |
 | **v1.0.0-B1 · Oceans Prueba Cloud** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/b5f5adead92b7c535e44941454c7391e09f33601/Oceans-Prueba-1.0.0-B1-universal.apk) | Horizonte con Pase, biblioteca en Supabase, mixes y temas por QR. Google requiere una cuenta de prueba autorizada. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/021eaefc0ccb4e0278490480f8547bd0355b5b43) |
 | **v0.9.0 · Oceans Prueba** | [APK universal](https://raw.githubusercontent.com/moreno1922009-rgb/Music-Project/e39a230d869ec9f6719a12e8944836ba20625467/Oceans-Prueba-0.9.0-universal.apk) | Oceans Flow opcional, recomendaciones locales, búsqueda ampliada, sesión privada e intro Perla. [Código compilado](https://github.com/moreno1922009-rgb/Music-Project/tree/71791186c5d4ec189f930e76d5b7112b2852975d) |
