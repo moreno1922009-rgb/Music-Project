@@ -15,13 +15,13 @@ concurrency:
 jobs:
   verify:
     if: github.ref == 'refs/heads/1.0.0'
-    name: Test and verify ${{ matrix.abi }} (guest debug)
+    name: Test and verify ${{ matrix.abi }} (development debug)
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # No project credentials or official signing keys. This workflow never publishes APKs.
+    # Development uses only the publishable client key. No official signing keys or APK publishing.
     env:
-      OCEANS_SUPABASE_URL: ''
-      OCEANS_SUPABASE_PUBLISHABLE_KEY: ''
+      OCEANS_SUPABASE_URL: ${{ vars.OCEANS_DEVELOPMENT_URL }}
+      OCEANS_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.OCEANS_DEVELOPMENT_PUBLISHABLE_KEY }}
       OCEANS_PRODUCTION_URL: ''
       OCEANS_PRODUCTION_PUBLISHABLE_KEY: ''
       OCEANS_TABLET_PREVIEW: 'false'
@@ -95,6 +95,28 @@ jobs:
             rm -f "$ANDROID_HOME/platforms/android-37/package.xml"
             sed -i 's/^AndroidVersion.ApiLevel=37\.0$/AndroidVersion.ApiLevel=37/' "$ANDROID_HOME/platforms/android-37/source.properties"
           fi
+      - name: Verify isolated Oceans Cloud connections
+        if: matrix.abi == 'arm64'
+        env:
+          OCEANS_PRODUCTION_URL: ${{ vars.OCEANS_PRODUCTION_URL }}
+          OCEANS_PRODUCTION_PUBLISHABLE_KEY: ${{ secrets.OCEANS_PRODUCTION_PUBLISHABLE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in OCEANS_SUPABASE_URL OCEANS_SUPABASE_PUBLISHABLE_KEY OCEANS_PRODUCTION_URL OCEANS_PRODUCTION_PUBLISHABLE_KEY; do
+            [[ -n "${!name}" ]] || { echo "::error::Missing $name"; exit 1; }
+          done
+          [[ "$OCEANS_SUPABASE_URL" =~ ^https://[a-z0-9]+[.]supabase[.]co$ && "$OCEANS_PRODUCTION_URL" =~ ^https://[a-z0-9]+[.]supabase[.]co$ ]]
+          [[ "$OCEANS_SUPABASE_PUBLISHABLE_KEY" =~ ^sb_publishable_[A-Za-z0-9_-]+$ && "$OCEANS_PRODUCTION_PUBLISHABLE_KEY" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]]
+          [[ "$OCEANS_SUPABASE_URL" != "$OCEANS_PRODUCTION_URL" && "$OCEANS_SUPABASE_PUBLISHABLE_KEY" != "$OCEANS_PRODUCTION_PUBLISHABLE_KEY" ]] || { echo "::error::Development and production must be separate"; exit 1; }
+          # Read-only health check: neither creates accounts nor writes data.
+          curl --fail --silent --show-error --max-time 20 --retry 2 --output /dev/null \
+            --header "apikey: $OCEANS_SUPABASE_PUBLISHABLE_KEY" "$OCEANS_SUPABASE_URL/auth/v1/settings"
+          curl --fail --silent --show-error --max-time 20 --retry 2 --output /dev/null \
+            --header "apikey: $OCEANS_PRODUCTION_PUBLISHABLE_KEY" "$OCEANS_PRODUCTION_URL/auth/v1/settings"
+          ./gradlew :app:verifyOceansDistribution :app:verifyOceansProduction \
+            -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain
+          echo "Development and production configuration verified independently; no production APK built." >> "$GITHUB_STEP_SUMMARY"
       - name: Build and verify Oceans CI
         env:
           ABI: ${{ matrix.abi }}
