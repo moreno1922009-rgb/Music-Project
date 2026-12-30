@@ -1,0 +1,191 @@
+name: Oceans 1.0.0 production candidate (not published)
+
+on:
+  push:
+    branches: ['1.0.0']
+    paths: ['.github/workflows/oceans-100-production.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oceans-100-production-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/1.0.0'
+    name: Build and validate signed universal production APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OCEANS_SUPABASE_URL: ''
+      OCEANS_SUPABASE_PUBLISHABLE_KEY: ''
+      OCEANS_PRODUCTION_URL: ${{ vars.OCEANS_PRODUCTION_URL }}
+      OCEANS_PRODUCTION_PUBLISHABLE_KEY: ${{ secrets.OCEANS_PRODUCTION_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: false
+      - name: Use the installed SDK command line tools
+        run: |
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Prepare project toolchain for the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/oceans-repositories.init.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement.resolutionStrategy.eachPlugin {
+                  if (requested.id.id == "com.google.dagger.hilt.android" && requested.version) {
+                      useModule("com.google.dagger:hilt-android-gradle-plugin:" + requested.version)
+                  } else if (requested.id.id == "com.google.protobuf" && requested.version) {
+                      useModule("com.google.protobuf:protobuf-gradle-plugin:" + requested.version)
+                  }
+              }
+              settings.pluginManagement.repositories {
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+          }
+          beforeProject { project ->
+              project.buildscript.repositories {
+                  google()
+                  maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+              }
+          }
+          GRADLE
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
+            if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+              sdkmanager --install 'platforms;android-37.0'
+            fi
+            cp -a "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+            rm -f "$ANDROID_HOME/platforms/android-37/package.xml"
+            sed -i 's/^AndroidVersion.ApiLevel=37\.0$/AndroidVersion.ApiLevel=37/' "$ANDROID_HOME/platforms/android-37/source.properties"
+          fi
+      - name: Validate production backend and existing signing configuration
+        shell: bash
+        env:
+          KEYSTORE_DATA: ${{ secrets.OCEANS_KEYSTORE_BASE64 }}
+          EXPECTED_CERT: ${{ vars.OCEANS_SIGNING_CERT_SHA256 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in OCEANS_PRODUCTION_URL OCEANS_PRODUCTION_PUBLISHABLE_KEY KEYSTORE_DATA EXPECTED_CERT STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [[ -n "${!name}" ]] || { echo "::error::Missing $name"; exit 1; }
+          done
+          [[ "$OCEANS_PRODUCTION_URL" == 'https://iluonqvhshjbzqjundlu.supabase.co' ]] || { echo "::error::Unexpected production project"; exit 1; }
+          [[ "$OCEANS_PRODUCTION_PUBLISHABLE_KEY" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]]
+          curl --fail --silent --show-error --max-time 20 --retry 2 --output /dev/null \
+            --header "apikey: $OCEANS_PRODUCTION_PUBLISHABLE_KEY" "$OCEANS_PRODUCTION_URL/auth/v1/settings"
+          ./gradlew :app:verifyOceansProduction -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain
+          expected=$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid pinned signing fingerprint"; exit 1; }
+
+      - name: Assemble release using existing certificate and verify APK
+        shell: bash
+        env:
+          KEYSTORE_DATA: ${{ secrets.OCEANS_KEYSTORE_BASE64 }}
+          EXPECTED_CERT: ${{ vars.OCEANS_SIGNING_CERT_SHA256 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p app/keystore "$RUNNER_TEMP/oceans-verified"
+          trap 'rm -f app/keystore/release.keystore' EXIT
+          printf '%s' "$KEYSTORE_DATA" | base64 --decode > app/keystore/release.keystore
+          unset KEYSTORE_DATA
+          expected=$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          actual=$(keytool -exportcert -keystore app/keystore/release.keystore -alias "$KEY_ALIAS" -storepass:env STORE_PASSWORD | sha256sum | cut -d ' ' -f1)
+          [[ "$actual" == "$expected" ]] || { echo "::error::Existing keystore does not match the pinned signing identity"; exit 1; }
+          ./gradlew :app:assembleUniversalFossRelease --no-daemon -I "$RUNNER_TEMP/oceans-repositories.init.gradle" --no-configuration-cache --console=plain --warning-mode summary > "$RUNNER_TEMP/oceans-release-gradle.log" 2>&1 || {
+            grep -m 40 -E '^e: |^FAILURE:|^\* What went wrong:|^> |Caused by:|No space left|OutOfMemory' "$RUNNER_TEMP/oceans-release-gradle.log" || true
+            tail -n 60 "$RUNNER_TEMP/oceans-release-gradle.log"
+            exit 1
+          }
+          tail -n 20 "$RUNNER_TEMP/oceans-release-gradle.log"
+          mapfile -t apks < <(find app/build/outputs/apk/universalFoss/release -maxdepth 1 -type f -name '*.apk')
+          [[ "${#apks[@]}" == 1 ]] || { echo "::error::Expected exactly one universal release APK"; exit 1; }
+          apk="${apks[0]}"
+          test -s "$apk"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          aapt="$(dirname "$signer")/aapt"
+          "$signer" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/oceans-release-signature.txt"
+          grep -Eq '^Number of signers:[[:space:]]*1$' "$RUNNER_TEMP/oceans-release-signature.txt"
+          actual=$(awk '/^(Signer #[0-9]+|V[0-9]+([.][0-9]+)? Signer( #[0-9]+)?):?[[:space:]]+certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/oceans-release-signature.txt" | tr '[:upper:]' '[:lower:]' | sort -u)
+          [[ "$actual" == "$expected" ]] || { echo "::error::APK signing identity does not match existing certificate"; exit 1; }
+          if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/oceans-release-signature.txt"; then echo "::error::Unexpected debug signer"; exit 1; fi
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/oceans-release-badging.txt"
+          grep -F "package: name='app.oceans.music.next' versionCode='102' versionName='1.0.0'" "$RUNNER_TEMP/oceans-release-badging.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/oceans-release-badging.txt"; then echo "::error::Unexpected debuggable release"; exit 1; fi
+          [[ "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/[^/]+\/[^/]+\.so$/ {print $2}' | sort -u | paste -sd,)" == 'arm64-v8a,armeabi-v7a,x86,x86_64' ]]
+          cp "$apk" "$RUNNER_TEMP/oceans-verified/Oceans-1.0.0-universal.apk"
+          cd "$RUNNER_TEMP/oceans-verified"
+          sha256sum Oceans-1.0.0-universal.apk > SHA256SUMS.txt
+          printf '%s\n' "$expected" > SIGNING-CERT-SHA256.txt
+          printf '%s\n' "$GITHUB_SHA" > SOURCE-COMMIT.txt
+          cat SHA256SUMS.txt
+          echo "Verified production package 1.0.0 (102), all four ABIs, non-debuggable and existing signing certificate." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Encrypt candidate before retaining on public repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > "$RUNNER_TEMP/oceans-delivery-cert.pem" <<'PEM'
+          -----BEGIN CERTIFICATE-----
+          MIIEQTCCAqmgAwIBAgIUDcV49gLQlHip4hfBjgLLQgB/RHswDQYJKoZIhvcNAQEL
+          BQAwMDEuMCwGA1UEAwwlT2NlYW5zIDEuMC4wIGFydGlmYWN0IGVuY3J5cHRpb24g
+          b25seTAeFw0yNjEyMzAwMDUxNTFaFw0yNzEyMzAwMDUxNTFaMDAxLjAsBgNVBAMM
+          JU9jZWFucyAxLjAuMCBhcnRpZmFjdCBlbmNyeXB0aW9uIG9ubHkwggGiMA0GCSqG
+          SIb3DQEBAQUAA4IBjwAwggGKAoIBgQCvm5b/YHiAAaDeiImJvnOAAIDn5VLAl1vj
+          ScuKSp2tm94YN9I7eFLEdqqCnhKh9mFql4V/A3+cmsepy1gl6+yR17tjnm3/lOFi
+          Np0rARV58XR//tlfuSyiWzOMqNsIi6991Cb4JiIx5SFu0vtsjXLLsAmClVQBdiQq
+          r/BnXkJ4udNuNwj7do+qhFJicmlPCGLnQL+emP4OlQRBIOApnXnsetF4PWGizE0B
+          zU1ldutzVDMP7i1B2zDrRAKS0Wqy7HxHnMoCxy4b2V4LsehBhY48LI9TTnnaZx5w
+          lpF+0fRlE4v5olvudC23qYjJlLnxzOaQKwi5wacisYGflUiNoXrBJGlKNmLpS+Hk
+          wK4kcHuyZYo4S5BLlBxuRB82DkmfKCXOP90crU0X27N60RGZSnm3onstsNvWPwh+
+          yu9Vwne2Vc4Ycndk0aHYo8qsdJEmodi2hikYnc3BBBvU/EsmHA5D+3odnU04m8Kg
+          ELbl0JOL+V79J4HJZHbGojohI/m0hlUCAwEAAaNTMFEwHQYDVR0OBBYEFFr3IGUU
+          OEVn9VmZHyFXsLQcuDuvMB8GA1UdIwQYMBaAFFr3IGUUOEVn9VmZHyFXsLQcuDuv
+          MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBAA5GPoEKADzMZC40
+          s+4KmaQR95vi0HU3dgS92Q+qS06Ivs1tJgcrG2Vect7ATA7fT2sIF0xCAbpOXTAw
+          sZk/nu5+h6WEomnhUfGaR1ahi/55wFKGIOYifZlbZNjI8vsMUZOv7pertJweQgyV
+          CSYks9O9TNQ8Xej+2guLrG1Lf2zGzqYH7iU6qA6bYaeZSoe+vRaClTV6x5ypbb/t
+          qqNHxxhJ4u6rYlta2tNsFL5/sSoXFsgbAfwiYiN72181j5U21+cqfomdla4nHBjD
+          leC8hJek8nV27CTslh6foZl/sro+QRtJuV0fh5MQAnmityktuwj6OO1VL+fHG1G4
+          RorIu+lP5PLtKe8upqduWV/W/8Ki5oS9oNqyoxqNnQZanJZl/Lr2NeP2YeW9zhu/
+          BxY5r76NQYWdQ50Fwdu2E2B8Syw7HOkBnIzqXCpoEuFC7yw05nrrn/s+jE7gU/Vr
+          z8XdKELga7B9uIoyJKqe/9hHpI+y/XUHCXpNtgQc5+RHRECBmw==
+          -----END CERTIFICATE-----
+          PEM
+          cd "$RUNNER_TEMP/oceans-verified"
+          zip -q -0 "$RUNNER_TEMP/Oceans-1.0.0.zip" Oceans-1.0.0-universal.apk SHA256SUMS.txt SIGNING-CERT-SHA256.txt SOURCE-COMMIT.txt
+          openssl cms -encrypt -binary -aes-256-gcm -in "$RUNNER_TEMP/Oceans-1.0.0.zip" -outform DER -out "$RUNNER_TEMP/Oceans-1.0.0.zip.cms" "$RUNNER_TEMP/oceans-delivery-cert.pem"
+          test -s "$RUNNER_TEMP/Oceans-1.0.0.zip.cms"
+          rm -f "$RUNNER_TEMP/Oceans-1.0.0.zip" Oceans-1.0.0-universal.apk
+          echo "Only encrypted candidate retained. No release, tag, pages, or public APK created." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Oceans-1.0.0-production-encrypted
+          path: ${{ runner.temp }}/Oceans-1.0.0.zip.cms
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
