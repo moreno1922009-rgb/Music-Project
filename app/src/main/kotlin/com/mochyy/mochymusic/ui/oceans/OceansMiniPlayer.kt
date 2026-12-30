@@ -59,11 +59,14 @@ internal fun MiniPlayerFrame(
     cover: Any? = null,
     content: @Composable () -> Unit,
 ) {
-    val colors = listOf(style.surface, lerp(style.surface, style.highlight, .12f), style.surface)
+    val glass = style == OceansMiniPlayerStyle.Cristal
+    val colors = if (glass) listOf(lerp(style.surface, style.highlight, .22f),
+        style.surface.copy(alpha = .82f), style.surface) else
+        listOf(style.surface, lerp(style.surface, style.highlight, .12f), style.surface)
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = style.shape,
-        color = style.surface,
+        color = if (glass) style.surface.copy(alpha = .84f) else style.surface,
         contentColor = style.ink,
         border = BorderStroke(1.dp, style.highlight.copy(alpha = .40f)),
     ) {

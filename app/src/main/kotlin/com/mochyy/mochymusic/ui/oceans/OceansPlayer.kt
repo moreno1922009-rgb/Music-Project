@@ -2,7 +2,6 @@ package com.mochyy.mochymusic.ui.oceans
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -56,6 +55,7 @@ import com.mochyy.mochymusic.ui.player.QueueScreen
 import com.mochyy.mochymusic.ui.player.menu.LyricsProviderSheet
 import com.mochyy.mochymusic.ui.menu.AddToPlaylistDialog
 import com.mochyy.mochymusic.ui.player.menu.PlayerActionMenu
+import com.mochyy.mochymusic.ui.theme.rememberCoverThemeColor
 import com.mochyy.mochymusic.utils.makeTimeString
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
@@ -128,8 +128,11 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
     val activePalette = playerStyle.palette ?: LocalOceansPalette.current
     CompositionLocalProvider(LocalOceansPalette provides activePalette) {
     MaterialTheme(colorScheme = activePalette.colors) {
-    val animatedBackground by animateColorAsState(OceanNavy, tween(duration), label = "oceans-player-color")
-    val animatedPanel by animateColorAsState(OceanPanel, tween(duration), label = "oceans-player-panel-color")
+    val tintEnabled = artworkTheme && !offline && state.isExpandedOrExpanding && panel != PlayerPanel.Video &&
+        playerStyle.palette == null && (background == PlayerBackgroundStyle.AMBIENT || background == PlayerBackgroundStyle.COVER_GRADIENT)
+    val coverTint by rememberCoverThemeColor(track.thumbnailUrl.takeIf { tintEnabled && !it.isNullOrBlank() })
+    val animatedBackground = oceanArtworkTint(coverTint, OceanNavy, if (activePalette.dark) .34f else .10f)
+    val animatedPanel = oceanArtworkTint(coverTint, OceanPanel, if (activePalette.dark) .48f else .16f)
     BottomSheet(state = state, collapsedContent = {}, dragsWhenOpen = { panel == PlayerPanel.Cover || panel == PlayerPanel.Video }) {
         val screenHeight = LocalConfiguration.current.screenHeightDp.dp
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { coverMotion.sheet = it }.background(animatedBackground)) {
@@ -144,7 +147,7 @@ internal fun OceansPlayer(state: BottomSheetState, nav: NavController, coverMoti
             if (panel != PlayerPanel.Video && (playerStyle == OceansPlayerStyle.Abisal || background != PlayerBackgroundStyle.SOLID)) {
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                     if (playerStyle == OceansPlayerStyle.Abisal) listOf(animatedBackground.copy(alpha = .13f), animatedBackground.copy(alpha = .48f), animatedBackground)
-                    else listOf(animatedPanel.copy(alpha = .91f), animatedBackground.copy(alpha = .88f), animatedBackground),
+                    else listOf(animatedPanel.copy(alpha = .86f), animatedBackground.copy(alpha = .94f), animatedBackground),
                 )))
             }
             Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 18.dp),

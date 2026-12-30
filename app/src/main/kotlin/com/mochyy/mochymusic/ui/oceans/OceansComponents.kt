@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -29,6 +30,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import androidx.compose.ui.platform.LocalContext
 import com.mochyy.mochymusic.LocalDatabase
 import com.mochyy.mochymusic.LocalSyncUtils
 import com.mochyy.mochymusic.LocalPlayerAwareWindowInsets
@@ -87,7 +91,7 @@ internal fun OceanRow(
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier.fillMaxWidth().clip(shape)
-            .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
+            .then(if (onClick == null) Modifier else Modifier.oceanPress(onClick))
             .heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -111,10 +115,24 @@ internal fun OceanRow(
 @Composable
 internal fun OceanCover(art: Any?, modifier: Modifier) {
     var missing by remember(art) { mutableStateOf(art == null || (art is String && art.isBlank())) }
+    var loaded by remember(art) { mutableStateOf(false) }
+    var showPlaceholder by remember(art) { mutableStateOf(true) }
+    val context = LocalContext.current
+    val millis = oceansNavigationMillis()
+    LaunchedEffect(art, loaded, millis) {
+        if (loaded) {
+            kotlinx.coroutines.delay(millis.toLong())
+            showPlaceholder = false
+        }
+    }
+    val request = remember(context, art, millis) {
+        ImageRequest.Builder(context).data(art).crossfade(millis).build()
+    }
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(OceanPanel)) {
-        if (missing) OceanArtwork(Modifier.matchParentSize())
-        else AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize(), onError = { missing = true })
+        // Keep the placeholder through the fade; stop drawing it once the image is ready.
+        if (missing || showPlaceholder) OceanArtwork(Modifier.matchParentSize(), art?.hashCode() ?: 0, quiet = !missing)
+        if (!missing) AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize(), onSuccess = { loaded = true }, onError = { missing = true })
     }
 }
 
@@ -147,8 +165,8 @@ internal fun OceanToggle(label: String, enabled: Boolean, onChange: (Boolean) ->
 @Composable
 internal fun OceanSection(title: String) {
     Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp,
-        modifier = Modifier.padding(top = 15.dp, bottom = 5.dp).semantics { heading() })
+        fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp,
+        modifier = Modifier.padding(top = 22.dp, bottom = 8.dp).semantics { heading() })
 }
 
 @Composable

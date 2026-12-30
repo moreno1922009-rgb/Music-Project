@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.*
@@ -96,16 +99,22 @@ internal fun useFlow(): Boolean {
     }
 }
 
+internal enum class OceanSkeleton { Rows, Home, Playlist, Profile, Friends }
+
 @Composable
-internal fun OceanLoading(rows: Int = 3) {
-    val sweep = if (oceansNavigationMillis() > 0) {
+internal fun OceanLoading(rows: Int = 3, layout: OceanSkeleton = OceanSkeleton.Rows) {
+    val context = LocalContext.current
+    val animate = oceansNavigationMillis() > 0 &&
+        context.getSystemService(PowerManager::class.java)?.isPowerSaveMode != true &&
+        context.getSystemService(ActivityManager::class.java)?.isLowRamDevice != true
+    val sweep = if (animate) {
         rememberInfiniteTransition(label = "Reflejo").animateFloat(
             -.4f, 1.4f, infiniteRepeatable(tween(1450, easing = LinearEasing)), label = "Luz",
         )
     } else null
     val accent = MaterialTheme.colorScheme.primary
-    val shape = Modifier.clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = .16f))
-    Column(Modifier.fillMaxWidth().drawWithCache {
+    val shape = Modifier.clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = .13f))
+    Column(Modifier.fillMaxWidth().semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }.drawWithCache {
         val paint = Paint()
         val bounds = androidx.compose.ui.geometry.Rect(Offset.Zero, size)
         onDrawWithContent {
@@ -113,15 +122,60 @@ internal fun OceanLoading(rows: Int = 3) {
                 val x = size.width * sweep.value
                 drawContext.canvas.saveLayer(bounds, paint)
                 drawContent()
-                drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .85f), Color.Transparent),
+                drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .38f), Color.Transparent),
                     Offset(x - 180f, 0f), Offset(x + 180f, size.height * .45f)), blendMode = BlendMode.SrcAtop)
                 drawContext.canvas.restore()
             }
         }
     }) {
-        repeat(rows) { i ->
-            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(shape.size(52.dp))
+        when (layout) {
+            OceanSkeleton.Home -> {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(shape.fillMaxWidth(.48f).height(12.dp))
+                        Box(shape.fillMaxWidth().height(24.dp))
+                        Box(shape.fillMaxWidth(.65f).height(12.dp))
+                        Box(shape.size(48.dp))
+                    }
+                    Box(shape.fillMaxWidth(.40f).aspectRatio(1f))
+                }
+                Spacer(Modifier.height(18.dp))
+                Box(shape.fillMaxWidth(.50f).height(20.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(3) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(shape.fillMaxWidth().aspectRatio(1f))
+                            Box(shape.fillMaxWidth(.80f).height(12.dp))
+                            Box(shape.fillMaxWidth(.55f).height(9.dp))
+                        }
+                    }
+                }
+            }
+            OceanSkeleton.Playlist -> {
+                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                    Box(shape.widthIn(max = 260.dp).fillMaxWidth(.65f).aspectRatio(1f))
+                }
+                Box(shape.fillMaxWidth(.42f).height(14.dp))
+                Spacer(Modifier.height(12.dp))
+            }
+            OceanSkeleton.Profile -> {
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(3) {
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(shape.width(40.dp).height(24.dp))
+                            Box(shape.fillMaxWidth(.70f).height(12.dp))
+                        }
+                    }
+                }
+            }
+            else -> Unit
+        }
+        if (layout != OceanSkeleton.Home && layout != OceanSkeleton.Profile) repeat(rows) { i ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(if (layout == OceanSkeleton.Friends) Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(accent.copy(alpha = .13f)) else shape.size(52.dp))
                 Column(Modifier.padding(start = 14.dp)) {
                     Box(shape.fillMaxWidth(if (i % 2 == 0) .58f else .43f).height(13.dp))
                     Spacer(Modifier.height(8.dp))

@@ -287,7 +287,7 @@ private fun DockTrack(
 @Composable
 internal fun DockPlayPause(transport: TransportState, onClick: () -> Unit, large: Boolean = false) {
     val millis = oceansNavigationMillis()
-    FilledIconButton(onClick, modifier = Modifier.size(if (large) 68.dp else 48.dp), shape = if (large) RoundedCornerShape(23.dp) else CircleShape) {
+    FilledIconButton(oceanHapticClick(onClick), modifier = Modifier.size(if (large) 68.dp else 48.dp), shape = if (large) RoundedCornerShape(23.dp) else CircleShape) {
         Crossfade(transport.isPlaying, animationSpec = tween(millis / 2), label = "oceans-play-pause") { playing ->
             Icon(painterResource(if (playing) R.drawable.pause else R.drawable.play),
                 if (playing) "Pausar" else "Reproducir", tint = OceanNavy,
@@ -298,7 +298,7 @@ internal fun DockPlayPause(transport: TransportState, onClick: () -> Unit, large
 
 @Composable
 internal fun DockButton(icon: Int, label: String, onClick: () -> Unit, enabled: Boolean = true, tint: Color = OceanInk) {
-    IconButton(onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
+    IconButton(oceanHapticClick(onClick), enabled = enabled, modifier = Modifier.size(48.dp)) {
         Icon(painterResource(icon), label, tint = tint.copy(alpha = if (enabled) 1f else 0.35f),
             modifier = Modifier.size(21.dp))
     }
@@ -315,7 +315,7 @@ private fun DockTab(screen: Screens, active: Boolean, onSelect: () -> Unit, modi
     val color by animateColorAsState(if (active) OceanCyan else MaterialTheme.colorScheme.onSurfaceVariant, tween(millis), label = "dock-tab")
     val scale by animateFloatAsState(if (active) 1.12f else 1f, tween(millis), label = "dock-icon")
     Column(
-        modifier.fillMaxHeight().clickable(onClick = onSelect).semantics { selected = active },
+        modifier.fillMaxHeight().oceanPress(onSelect, label).semantics { selected = active },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(21.dp).graphicsLayer { scaleX = scale; scaleY = scale })
@@ -332,14 +332,16 @@ internal fun oceansNavigationMillis(): Int {
 
 @Composable
 internal fun OceansNavigationGlass(modifier: Modifier, sampleBackdrop: Boolean) {
-    val glass = if (sampleBackdrop) LocalGlassState.current else null
+    val (noBlur) = rememberPreference(com.mochyy.mochymusic.constants.DisableBlurKey, false)
+    val glass = if (sampleBackdrop && !noBlur) LocalGlassState.current else null
     Box(modifier.background(OceanNavy)) {
         if (glass != null) {
             GlassPillBackground(glass, blurRadius = { 24f }, tint = OceanNavy.copy(alpha = 0.76f),
                 foundationColor = OceanNavy, modifier = Modifier.matchParentSize())
         }
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-            OceanPanel.copy(alpha = .85f), OceanNavy.copy(alpha = .7f), OceanNavy,
+            OceanPanel.copy(alpha = if (glass != null) .54f else .90f),
+            OceanNavy.copy(alpha = if (glass != null) .68f else .90f), OceanNavy,
         ))))
     }
 }

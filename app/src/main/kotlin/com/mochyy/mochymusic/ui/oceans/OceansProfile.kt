@@ -23,9 +23,9 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
     val db = LocalDatabase.current
     val offline by rememberPreference(OfflineModeKey, false)
     val youtubeSignedIn = rememberYouTubeSignedIn()
-    val artists by remember(db) { db.artistsBookmarked(ArtistSortType.CREATE_DATE, true) }.collectAsState(initial = emptyList())
-    val playlists by remember(db) { db.playlistsByCreateDateAsc() }.collectAsState(initial = emptyList())
-    val liked by remember(db) { db.likedSongsByCreateDateAsc() }.collectAsState(initial = emptyList())
+    val artists by remember(db) { db.artistsBookmarked(ArtistSortType.CREATE_DATE, true) }.collectAsState(initial = null)
+    val playlists by remember(db) { db.playlistsByCreateDateAsc() }.collectAsState(initial = null)
+    val liked by remember(db) { db.likedSongsByCreateDateAsc() }.collectAsState(initial = null)
     OceanPage("Mi perfil", back = { nav.navigateUp() }, heading = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             PassPortrait(account, PassDesign.read(passPreference(account.userId).value), Modifier.size(80.dp), large = true)
@@ -40,9 +40,11 @@ internal fun OceansProfile(nav: NavController, account: OceansAccountViewModel) 
             OceansPass(account)
         }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                listOf(artists.size to "Artistas", playlists.size to "Listas", liked.size to "Favoritos").forEach { (count, label) ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val counts = listOf(artists?.size to "Artistas", playlists?.size to "Listas", liked?.size to "Favoritos")
+            if (counts.any { it.first == null }) OceanLoading(layout = OceanSkeleton.Profile)
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                counts.forEach { (count, label) ->
+                    Column(Modifier.weight(1f).oceanGlassCard().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(count.toString(), style = MaterialTheme.typography.headlineSmall, color = OceanCyan)
                         Text(label, style = MaterialTheme.typography.labelMedium)
                     }

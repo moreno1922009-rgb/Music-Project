@@ -82,6 +82,7 @@ internal fun LazyListScope.friendsSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     val people = page.people.filter { it.alias.startsWith(search) }
+    if (people.isEmpty() && busy) item(key = "friends_loading") { OceanLoading(3, OceanSkeleton.Friends) }
     if (people.isEmpty() && !busy) item {
         Text(when {
             page.mine?.alias == search -> "Ese es tu alias. Compártelo para que te encuentren."
@@ -154,9 +155,10 @@ private fun AliasCard(mine: MusicProfile?, theme: PassTheme, busy: Boolean, save
 @Composable
 private fun FriendCard(person: MusicProfile, score: Int?, busy: Boolean, follow: () -> Unit) {
     Surface(shape = RoundedCornerShape(20.dp), color = OceanPanel) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Row(Modifier.fillMaxWidth().oceanGlassCard(RoundedCornerShape(20.dp)).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).background(OceanCyan, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(OceanCyan,
+                androidx.compose.ui.graphics.lerp(OceanCyan, OceanPanel, .28f))), CircleShape), contentAlignment = Alignment.Center) {
                 Text(person.alias.take(2).uppercase(), color = OceanNavy, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {

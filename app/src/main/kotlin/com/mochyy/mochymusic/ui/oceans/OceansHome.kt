@@ -377,9 +377,11 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
                 }
             }
         }
-        if (loading && picks.isEmpty()) item { OceanLoading() }
+        if (loading && picks.isEmpty()) item(key = "loading_home") { OceanLoading(layout = OceanSkeleton.Home) }
         if (!offline && forYou.isNotEmpty()) item(key = "song_picks") {
-            SongColumns("Canciones para ti", forYou, ::open)
+            OceanSection("Canciones para ti")
+            OceanSongBento(forYou.take(3), ::open)
+            if (forYou.size > 3) SongColumns("Más para ti", forYou.drop(3), ::open)
         }
         if (!offline && suggestedArtists.isNotEmpty()) item(key = "related_artists") {
             OceanHomeShelf("Artistas que podrían gustarte", suggestedArtists, ::open)
@@ -478,6 +480,50 @@ internal fun OceansHome(nav: NavController, account: OceansAccountViewModel, mod
     }
 }
 
+// Three recommendations, one large cover and two compact tiles. On narrow screens use a stacked layout.
+@Composable
+private fun OceanSongBento(tracks: List<SongItem>, open: (SongItem) -> Unit) {
+    if (tracks.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val shape = RoundedCornerShape(20.dp)
+        val primary = tracks.first()
+        val large: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().clip(shape).oceanGlassCard(shape)
+                .oceanPress({ open(primary) }, "Reproducir ${primary.title}").padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OceanCover(primary.thumbnail, Modifier.fillMaxWidth().aspectRatio(1.3f))
+                Text(primary.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(primary.artists.joinToString { it.name }, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val small: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tracks.drop(1).forEach { song ->
+                    Row(Modifier.fillMaxWidth().clip(shape).oceanGlassCard(shape)
+                        .oceanPress({ open(song) }, "Reproducir ${song.title}").padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OceanCover(song.thumbnail, Modifier.size(52.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(song.title, style = MaterialTheme.typography.titleSmall, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                            Text(song.artists.joinToString { it.name }, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+        if (maxWidth < 340.dp || tracks.size == 1 || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { large(); small() }
+        } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { large() }
+            Box(Modifier.weight(1f)) { small() }
+        }
+    }
+}
+
 @Composable
 private fun SongColumns(title: String, tracks: List<SongItem>, open: (SongItem) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -485,7 +531,7 @@ private fun SongColumns(title: String, tracks: List<SongItem>, open: (SongItem) 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(tracks.chunked(3), key = { it.first().id }) { group ->
                 Column(Modifier.fillParentMaxWidth(.9f).clip(RoundedCornerShape(20.dp))
-                    .background(OceanPanel).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    .oceanGlassCard(RoundedCornerShape(20.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
                     group.forEachIndexed { index, song ->
                         if (index > 0) HorizontalDivider(Modifier.padding(start = 68.dp),
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
@@ -521,7 +567,7 @@ private fun OceanHomeShelf(title: String?, entries: List<YTItem>, open: (YTItem)
 @Composable
 private fun OceanHomeCard(title: String, artist: String?, thumbnail: String?, circle: Boolean = false, open: () -> Unit) {
     val side = if (circle) 88.dp else 144.dp
-    Column(Modifier.width(side).clip(RoundedCornerShape(14.dp)).clickable(onClick = open),
+    Column(Modifier.width(side).clip(RoundedCornerShape(14.dp)).oceanPress(open),
         horizontalAlignment = if (circle) Alignment.CenterHorizontally else Alignment.Start) {
         if (circle && thumbnail.isNullOrBlank()) {
             Box(Modifier.size(side).background(OceanPanel, CircleShape), contentAlignment = Alignment.Center) {
@@ -541,7 +587,7 @@ private fun FeaturedTrack(
     title: String, artist: String, cover: String?, label: String, modifier: Modifier, play: () -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-        .clickable(onClickLabel = "Reproducir $title", onClick = play)) {
+        .oceanPress(play, "Reproducir $title")) {
         val large = maxWidth >= 480.dp
         val side = minOf(maxWidth * .40f, 242.dp)
         OceanArtwork(Modifier.matchParentSize(), title.hashCode(), quiet = true)

@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,13 +73,20 @@ private fun PassCard(account: OceansAccountViewModel, design: PassDesign) {
     val shape = RoundedCornerShape(24.dp)
     val accent = design.theme.accent
     val serif = remember { FontFamily(Font(R.font.oceans_instrument_serif)) }
-    val border = Brush.linearGradient(listOf(accent, accent.copy(.28f), accent.copy(.92f)))
+    val border = Brush.linearGradient(listOf(Color.White.copy(.85f), accent, design.theme.glow,
+        accent.copy(.35f), accent.copy(.95f)))
     BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth().graphicsLayer {
         alpha = reveal.value
         translationY = (1f - reveal.value) * 22.dp.toPx()
         rotationX = 24f * (1f - reveal.value)
         rotationZ = -5f * (1f - reveal.value)
-    }.clip(shape).passArt(design.theme).border(1.dp, border, shape)) {
+    }.clip(shape).passArt(design.theme).drawWithContent {
+        // One reflection when the card enters, drawn under the text and portrait.
+        val center = size.width * (reveal.value * 1.6f - .3f)
+        drawRect(Brush.linearGradient(listOf(Color.Transparent, accent.copy(alpha = .21f), Color.Transparent),
+            Offset(center - size.width * .25f, size.height), Offset(center + size.width * .25f, 0f)))
+        drawContent()
+    }.border(1.5.dp, border, shape)) {
         val compact = maxWidth < 300.dp || LocalDensity.current.fontScale > 1.25f
         val identity: @Composable () -> Unit = {
             Text("Oceans", fontFamily = serif, fontSize = if (compact) 31.sp else 38.sp,
